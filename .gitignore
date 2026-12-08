@@ -1,0 +1,31 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# Virtual environments & caches (kept on Drive D locally)
+.venv/
+venv/
+.pip_cache/
+.tmp/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local runtime databases, uploads, models & generated artifacts
+data/uploads/*
+!data/uploads/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/ecotrace.db*
+*.db
+*.sqlite
+*.sqlite3
+reports/*
+!reports/.gitkeep
+logs/
+*.log

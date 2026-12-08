@@ -1,0 +1,24 @@
+# Core framework & UI
+streamlit>=1.41.0,<2.0.0
+pydantic>=2.10.0,<3.0.0
+pydantic-settings>=2.7.0,<3.0.0
+python-dotenv>=1.0.1,<2.0.0
+
+# Document ingestion
+pypdf>=5.1.0,<7.0.0
+openpyxl>=3.1.5,<4.0.0
+python-docx>=1.1.2,<2.0.0
+
+# Hybrid RAG & numerical processing
+numpy>=2.1.0,<3.0.0
+fastembed>=0.5.0,<1.0.0
+
+# Optional Gemini LLM & lightweight web discovery
+google-genai>=1.0.0,<2.0.0
+requests>=2.32.3,<3.0.0
+beautifulsoup4>=4.12.3,<5.0.0
+ddgs>=7.0.0,<10.0.0
+
+# Testing & security audit
+pytest>=8.3.0,<10.0.0
+pip-audit>=2.7.0,<3.0.0

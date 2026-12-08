@@ -1,0 +1,28 @@
+# EcoTrace AI — Requirement Traceability Matrix
+
+Maps every requirement from `reference/ESG_Assignment_Task- Impactree.ai.pdf` and the EcoTrace AI Master Build Playbook to planned modules, files, verification methods, and completion status.
+
+| Req ID | Requirement Summary | Planned Module | Implementation File(s) | Verification Method | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `REQ-01` | Python 3.13 lightweight architecture, env config, no hardcoded secrets | Core & Config | `config.py`, `core/config.py`, `core/security.py`, `.env.example` | Unit tests (`test_config.py`), secret scan | `VERIFIED (STAGE 1)` |
+| `REQ-02` | SQLite relational DB (15 tables + FTS5 + migrations + SHA-256 dedup) | Database | `database/db.py`, `database/migrations/001_initial_schema.sql`, `database/models.py`, `database/repositories.py` | Schema, FK, transaction & CRUD tests (`test_database.py`) | `VERIFIED (STAGE 1)` |
+| `REQ-03` | Universal PDF extraction with page refs & scanned/empty page handling | Ingestion | `ingestion/pdf_reader.py`, `ingestion/ocr_service.py` | Real PDF, empty PDF & scanned PDF tests | `VERIFIED (STAGE 2)` |
+| `REQ-04` | Multi-sheet Excel extraction (hidden sheets, merged cells, formulas, cell refs) | Ingestion | `ingestion/excel_reader.py` | Multi-sheet, hidden-sheet, formula & cell-ref tests | `VERIFIED (STAGE 2)` |
+| `REQ-05` | Word (`.docx`) extraction (paragraphs, tables, headers/footers) | Ingestion | `ingestion/word_reader.py` | DOCX table & metadata extraction tests | `VERIFIED (STAGE 2)` |
+| `REQ-06` | Normalised evidence schema preserving original source values & viewer service | Ingestion / Services | `ingestion/document_processor.py`, `services/document_service.py`, `services/evidence_service.py` | Evidence persistence & viewer retrieval tests | `VERIFIED (STAGE 2)` |
+| `REQ-07` | Dynamic 500-question CSV/XLSX/manual import preserving IDs & categories | Services / Questionnaire | `services/questionnaire_service.py` | 500-row CSV import & row-error tests | `VERIFIED (STAGE 3)` |
+| `REQ-08` | Semantic question mapping (rules + keyword + embedding + optional Gemini) | Retrieval / Agents | `retrieval/semantic_mapper.py`, `agents/esg_mapping.py` | Mapping accuracy & cross-wording unit tests | `VERIFIED (STAGE 3)` |
+| `REQ-09` | Hybrid RAG: SQLite FTS5 + FastEmbed `BAAI/bge-small-en-v1.5` + NumPy rerank + dedup | Retrieval | `retrieval/keyword_search.py`, `embeddings.py`, `semantic_search.py`, `hybrid_search.py`, `reranking.py` | Hybrid retrieval, filtering & dedup tests | `VERIFIED (STAGE 3)` |
+| `REQ-10` | Evidence-backed answer generation & strict abstention when unsupported | Services / RAG | `services/questionnaire_service.py`, `agents/rag.py` | Citation & abstention tests | `VERIFIED (STAGE 3)` |
+| `REQ-11` | Optional `google-genai` integration preserving deterministic offline core | Core / Services / Agents | `core/config.py`, `services/llm_service.py` | Offline (no-key) test suite + bounded API test | `VERIFIED (STAGE 3)` |
+| `REQ-12` | Dynamic Agent Registry + 12 genuine typed agents | Agents | `agents/registry.py`, `agents/base.py`, 12 agent modules | 12-agent registration, schema & execution tests | `VERIFIED (STAGE 4)` |
+| `REQ-13` | Web search (`ddgs` optional) & robots.txt-compliant HTML scraping | Agents | `agents/web_search.py`, `agents/web_scraping.py` | Mocked/live HTTP & `robots.txt` / JS-detection tests | `VERIFIED (STAGE 4)` |
+| `REQ-14` | Deterministic `Decimal` Scope 1, 2 (loc/mkt), 3 calculations + sourced factors | Calculations | `calculations/emissions.py`, `unit_conversion.py`, `factor_repository.py`, `services/calculation_service.py` | Arithmetic, unit conversion & missing factor tests | `VERIFIED (STAGE 5)` |
+| `REQ-15` | Configurable compliance engine (BRSR initial; GRI/IFRS/ESRS/GHG ready) | Compliance | `compliance/engine.py`, `rule_loader.py`, `compliance/frameworks/brsr.py` | Disclosure status & applicability/materiality tests | `VERIFIED (STAGE 5)` |
+| `REQ-16` | Conflict detection (value, period, unit, boundary, actual/est) & human approval | Verification | `verification/conflict_detection.py`, `citation_validation.py`, `evidence_verification.py` | Conflict classification & approval audit tests | `VERIFIED (STAGE 5)` |
+| `REQ-17` | 7-page Enterprise Streamlit UI with custom palette & zero fake metrics | Frontend | `app.py`, `frontend/pages/`, `frontend/components/`, `frontend/styles/` | `AppTest` 7-page verification (`test_ui_pages.py`) | `VERIFIED (STAGE 6)` |
+| `REQ-18` | Observability, checkpoints, bounded retries & dev-only failure recovery demo | Agents / Services | `agents/orchestrator.py`, `services/workflow_service.py` | Fault injection & checkpoint resume integration test | `VERIFIED (STAGE 7)` |
+| `REQ-19` | Ground-truth benchmark, evaluation scores & 25–500 question load tests | Tests / Benchmark | `tests/benchmark/`, `data/benchmark/`, `services/benchmark_service.py` | Automated benchmark & load test run | `VERIFIED (STAGE 8)` |
+| `REQ-20` | Security hardening (upload, path, SQL, CSV formula injection, HTML, prompt-injection) | Core / Verification | `core/security.py`, `services/report_service.py`, `tests/unit/test_security.py` | Security unit tests & `pip-audit` | `VERIFIED (STAGE 9)` |
+| `REQ-21` | Public GitHub repository + complete `README.md` + Mermaid diagrams | Docs / Release | `README.md`, `ARCHITECTURE.md`, `.gitignore` | Clean repo audit & user approval | `READY FOR APPROVAL` |
+| `REQ-22` | Live Streamlit Community Cloud deployment & end-to-end verification | Deployment | `requirements.txt`, `app.py`, `data/demo/` | Browser test on live `share.streamlit.io` URL | `PLANNED` |

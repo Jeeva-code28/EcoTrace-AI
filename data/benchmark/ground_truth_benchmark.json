@@ -1,0 +1,28 @@
+{
+  "benchmark_name": "EcoTrace AI Public Disclosure Ground-Truth Set (N=12 Questions, N=6 Extraction Fields)",
+  "source_company": "Infosys (Public Demo)",
+  "reporting_period": "FY 2022-23",
+  "disclosure_note": "Ground truth curated strictly from verified public disclosures in data/demo/ and expected abstentions for undisclosed topics. Sample size is explicitly disclosed (N=12).",
+  "extraction_fields": [
+    {"metric_name": "Scope 1 GHG emissions", "expected_value_substring": "8,593"},
+    {"metric_name": "Scope 2 GHG emissions", "expected_value_substring": "62,352"},
+    {"metric_name": "Scope 1 GHG emissions", "expected_value_substring": "8,965"},
+    {"metric_name": "Scope 2 GHG emissions", "expected_value_substring": "64,398"},
+    {"metric_name": "Electricity consumption", "expected_value_substring": "12000"},
+    {"metric_name": "Board governance & oversight", "expected_value_substring": "ESG Committee"}
+  ],
+  "questionnaire_items": [
+    {"question_id": "ESG-E001-01", "expect_abstention": false, "expected_substrings": ["8,593"]},
+    {"question_id": "ESG-E001-03", "expect_abstention": false, "expected_substrings": ["8,965"]},
+    {"question_id": "ESG-E002-01", "expect_abstention": false, "expected_substrings": ["62,352"]},
+    {"question_id": "ESG-E002-03", "expect_abstention": false, "expected_substrings": ["64,398"]},
+    {"question_id": "ESG-E012-01", "expect_abstention": false, "expected_substrings": ["12000"]},
+    {"question_id": "ESG-G007-01", "expect_abstention": false, "expected_substrings": ["esg committee"]},
+    {"question_id": "ESG-E008-04", "expect_abstention": true, "expected_substrings": []},
+    {"question_id": "ESG-E025-01", "expect_abstention": true, "expected_substrings": []},
+    {"question_id": "ESG-G015-01", "expect_abstention": true, "expected_substrings": []},
+    {"question_id": "ESG-S020-01", "expect_abstention": true, "expected_substrings": []},
+    {"question_id": "ESG-G025-01", "expect_abstention": true, "expected_substrings": []},
+    {"question_id": "ESG-E018-01", "expect_abstention": true, "expected_substrings": []}
+  ]
+}

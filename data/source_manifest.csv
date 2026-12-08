@@ -1,0 +1,5 @@
+document_name,company,reporting_period,source_type,source_url,verification_notes
+infosys_public_esg_summary_fy23.pdf,Infosys (Public Demo),FY 2022-23,primary,https://www.infosys.com/sustainability/,Publicly disclosed FY 2022-23 BRSR/ESG GHG metrics (assured by KPMG Assurance and Consulting Services LLP)
+infosys_activity_metrics_fy23.xlsx,Infosys (Public Demo),FY 2022-23,primary,https://www.infosys.com/sustainability/,Structured demo workbook with visible/hidden sheets and formulas for EcoTrace AI extraction demo
+infosys_governance_policy_fy23.docx,Infosys (Public Demo),FY 2022-23,primary,https://www.infosys.com/sustainability/,Structured governance and water/workforce summary memo compiled from public disclosures
+Impactree_ESG_Questionnaire_500_Rows_draft.csv,Multi-Sector ESG,N/A,questionnaire,reference/Impactree_ESG_Questionnaire_500_Rows_draft.csv,500-question benchmark questionnaire provided in assignment reference directory

@@ -1,0 +1,97 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 2
+/Kids [ 4 0 R 7 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 5 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 6 0 R
+>>
+endobj
+5 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+6 0 obj
+<<
+/Length 240
+>>
+stream
+BT /F1 11 Tf 48 720 Td (Infosys Public ESG Summary FY 2022-23 \\(Source: Infosys BRSR & ESG Report 2022-23, KPMG Assured\\). Total Scope 1 greenhouse gas emissions in FY 2022-23 were 8,593 tCO2e compared to 8,965 tCO2e in FY 2021-22.) Tj ET
+endstream
+endobj
+7 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 8 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 612 792 ]
+/Parent 2 0 R
+/Contents 9 0 R
+>>
+endobj
+8 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+>>
+endobj
+9 0 obj
+<<
+/Length 287
+>>
+stream
+BT /F1 11 Tf 48 720 Td (Total Scope 2 location-based greenhouse gas emissions from purchased electricity in FY 2022-23 were 62,352 tCO2e compared to 64,398 tCO2e in FY 2021-22. Combined Scope 1 and Scope 2 emissions totaled 70,945 tCO2e with intensity of 0.48 tCO2e per INR crore.) Tj ET
+endstream
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000119 00000 n 
+0000000168 00000 n 
+0000000300 00000 n 
+0000000370 00000 n 
+0000000661 00000 n 
+0000000793 00000 n 
+0000000863 00000 n 
+trailer
+<<
+/Size 10
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+1201
+%%EOF
