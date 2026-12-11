@@ -103,7 +103,7 @@ def test_semantic_mapping_equivalence_and_guardrail() -> None:
     # Unit guardrail prevents water question with KL unit from mapping to electricity
     water_q = mapper.map_question("What is the total water consumption?", expected_unit="KL", use_embeddings=False)
     assert water_q.mapped_metric != "Electricity consumption"
-    assert water_q.mapped_metric == "Water withdrawal"
+    assert water_q.mapped_metric == "Water consumption"
 
 
 def test_keyword_retrieval_filters_and_deduplication(tmp_path: Path) -> None:

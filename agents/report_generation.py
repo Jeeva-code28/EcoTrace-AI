@@ -1,11 +1,10 @@
-"""Agent 12: Report Generation Agent — produces auditable Markdown, HTML, and CSV ESG reports."""
+"""Agent 12: Report Generation Agent — produces auditable Markdown, HTML, CSV, and Excel reports."""
 
 from __future__ import annotations
 
 from pydantic import BaseModel
 
 from agents.base import AgentContext, BaseAgent
-from services.report_service import ReportService
 
 
 class ReportGenerationInput(BaseModel):
@@ -17,6 +16,7 @@ class ReportGenerationOutput(BaseModel):
     markdown_path: str
     html_path: str
     csv_path: str | None = None
+    xlsx_path: str | None = None
     summary: str
 
 
@@ -31,6 +31,8 @@ class ReportGenerationAgent(BaseAgent):
     def run(
         self, payload: ReportGenerationInput, ctx: AgentContext
     ) -> tuple[ReportGenerationOutput, list[str], int | None]:
+        from services.report_service import ReportService
+
         rep_svc = ReportService(ctx.settings, ctx.db, ctx.repo)
         files = rep_svc.generate_esg_report(
             company=ctx.company,
@@ -44,6 +46,7 @@ class ReportGenerationAgent(BaseAgent):
                 markdown_path=str(files.markdown_path),
                 html_path=str(files.html_path),
                 csv_path=str(files.csv_path) if files.csv_path else None,
+                xlsx_path=str(files.xlsx_path) if files.xlsx_path else None,
                 summary=files.summary,
             ),
             [files.summary],

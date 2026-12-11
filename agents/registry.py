@@ -17,6 +17,8 @@ class AgentRegistry:
     def register(self, agent: BaseAgent) -> None:
         if not agent.agent_id:
             raise AgentExecutionError("Agent must define a non-empty agent_id.")
+        if agent.agent_id in self._agents:
+            raise AgentExecutionError(f"Duplicate agent_id registration rejected: '{agent.agent_id}'.")
         self._agents[agent.agent_id] = agent
 
     def get(self, agent_id: str) -> BaseAgent:
@@ -44,17 +46,22 @@ class AgentRegistry:
         return len(self._agents)
 
     def execution_order(self) -> list[str]:
-        """Return topological execution order of registered worker agents."""
+        """Return topological execution order of registered agents with cycle detection."""
         visited: set[str] = set()
+        visiting: set[str] = set()
         order: list[str] = []
 
         def _visit(aid: str) -> None:
             if aid in visited:
                 return
+            if aid in visiting:
+                raise AgentExecutionError(f"Circular agent dependency detected involving '{aid}'.")
+            visiting.add(aid)
             agent = self.get(aid)
             for dep in agent.dependencies:
                 if dep in self._agents:
                     _visit(dep)
+            visiting.remove(aid)
             visited.add(aid)
             order.append(aid)
 

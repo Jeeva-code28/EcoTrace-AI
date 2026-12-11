@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Iterable
 
 import numpy as np
 
@@ -19,6 +18,7 @@ class CanonicalESGMetric:
     synonyms: tuple[str, ...]
     compatible_units: tuple[str, ...]
     incompatible_units: tuple[str, ...]
+    exclusion_terms: tuple[str, ...] = ()
 
 
 CANONICAL_METRICS: tuple[CanonicalESGMetric, ...] = (
@@ -29,6 +29,7 @@ CANONICAL_METRICS: tuple[CanonicalESGMetric, ...] = (
         synonyms=("scope 1", "direct greenhouse gas", "direct ghg", "stationary combustion", "mobile combustion", "refrigerant"),
         compatible_units=("tco2e", "mtco2e", "kgco2e", "tonnes"),
         incompatible_units=("kl", "m3", "mwh", "kwh", "hours", "%"),
+        exclusion_terms=("scope 2", "scope 3"),
     ),
     CanonicalESGMetric(
         name="Scope 2 GHG emissions",
@@ -37,6 +38,7 @@ CANONICAL_METRICS: tuple[CanonicalESGMetric, ...] = (
         synonyms=("scope 2", "indirect greenhouse gas", "indirect ghg", "location-based", "market-based", "purchased electricity emissions"),
         compatible_units=("tco2e", "mtco2e", "kgco2e", "tonnes"),
         incompatible_units=("kl", "m3", "hours"),
+        exclusion_terms=("scope 1", "scope 3"),
     ),
     CanonicalESGMetric(
         name="Scope 3 GHG emissions",
@@ -45,12 +47,21 @@ CANONICAL_METRICS: tuple[CanonicalESGMetric, ...] = (
         synonyms=("scope 3", "value chain emissions", "upstream emissions", "downstream emissions", "business travel emissions"),
         compatible_units=("tco2e", "mtco2e", "kgco2e"),
         incompatible_units=("kl", "m3", "hours"),
+        exclusion_terms=("scope 1", "scope 2"),
     ),
     CanonicalESGMetric(
         name="Electricity consumption",
         category="Environmental",
         framework_indicator="BRSR P6-E1 / GRI 302-1",
-        synonyms=("electricity consumption", "purchased electricity", "electrical energy", "electricity usage", "grid electricity", "power consumed"),
+        synonyms=(
+            "electricity consumption",
+            "purchased electricity",
+            "purchased electrical energy",
+            "electrical energy",
+            "electricity usage",
+            "grid electricity",
+            "power consumed",
+        ),
         compatible_units=("mwh", "kwh", "gwh", "gj", "tj", "mj"),
         incompatible_units=("kl", "m3", "tco2e", "hours"),
     ),
@@ -58,7 +69,7 @@ CANONICAL_METRICS: tuple[CanonicalESGMetric, ...] = (
         name="Renewable energy",
         category="Environmental",
         framework_indicator="BRSR P6-E1 / GRI 302-1",
-        synonyms=("renewable energy", "solar power", "wind energy", "clean electricity", "renewable share"),
+        synonyms=("renewable energy", "renewable electricity", "solar power", "wind energy", "clean electricity", "renewable share"),
         compatible_units=("mwh", "kwh", "gj", "%"),
         incompatible_units=("kl", "m3"),
     ),
@@ -74,15 +85,34 @@ CANONICAL_METRICS: tuple[CanonicalESGMetric, ...] = (
         name="Water withdrawal",
         category="Environmental",
         framework_indicator="BRSR P6-E3 / GRI 303-3",
-        synonyms=("water withdrawal", "water consumption", "freshwater", "surface water", "groundwater", "municipal water"),
+        synonyms=("water withdrawal", "water withdrawn", "freshwater withdrawal", "surface water", "groundwater", "municipal water"),
         compatible_units=("kl", "m3", "ml", "litres", "liters"),
         incompatible_units=("mwh", "kwh", "tco2e"),
+        exclusion_terms=("water consumption", "water discharge", "wastewater discharged"),
+    ),
+    CanonicalESGMetric(
+        name="Water consumption",
+        category="Environmental",
+        framework_indicator="BRSR P6-E3 / GRI 303-5",
+        synonyms=("water consumption", "total water consumed", "net water consumption"),
+        compatible_units=("kl", "m3", "ml", "litres", "liters"),
+        incompatible_units=("mwh", "kwh", "tco2e"),
+        exclusion_terms=("water withdrawal", "water discharge", "wastewater discharged"),
+    ),
+    CanonicalESGMetric(
+        name="Water discharge",
+        category="Environmental",
+        framework_indicator="BRSR P6-E4 / GRI 303-4",
+        synonyms=("water discharge", "water discharged", "effluent discharge", "wastewater discharged"),
+        compatible_units=("kl", "m3", "ml", "litres", "liters"),
+        incompatible_units=("mwh", "kwh", "tco2e"),
+        exclusion_terms=("water withdrawal", "water consumption"),
     ),
     CanonicalESGMetric(
         name="Wastewater recycled",
         category="Environmental",
         framework_indicator="BRSR P6-E4 / GRI 303-3",
-        synonyms=("wastewater", "water recycled", "water reused", "zero liquid discharge", "effluent"),
+        synonyms=("wastewater recycled", "water recycled", "water reused", "zero liquid discharge", "zld"),
         compatible_units=("kl", "m3", "%", "litres"),
         incompatible_units=("mwh", "kwh", "tco2e"),
     ),
@@ -136,6 +166,7 @@ class SemanticMappingResult:
     framework_indicator: str | None
     confidence: float
     method: str
+    ambiguous: bool = False
 
 
 def _tokenize(text: str) -> set[str]:
@@ -143,7 +174,7 @@ def _tokenize(text: str) -> set[str]:
 
 
 class SemanticQuestionMapper:
-    """Maps diverse ESG question phrasings to canonical ESG metrics with unit guardrails."""
+    """Maps diverse ESG question phrasings to canonical ESG metrics with unit & scope guardrails."""
 
     def __init__(self, embeddings: EmbeddingService | None = None) -> None:
         self.embeddings = embeddings
@@ -170,6 +201,9 @@ class SemanticQuestionMapper:
         use_embeddings: bool = True,
     ) -> SemanticMappingResult:
         combined = f"{hint_metric_name or ''} {question_text}".strip()
+        if not combined:
+            return SemanticMappingResult(None, None, None, 0.0, "empty_question", ambiguous=False)
+
         q_lower = combined.lower()
         q_tokens = _tokenize(combined)
         unit_lower = (expected_unit or "").strip().lower()
@@ -182,20 +216,21 @@ class SemanticQuestionMapper:
                 if q_vec is not None and len(q_vec) > 0:
                     sem_sims = (m_vecs @ q_vec[0]).astype(float)
 
-        best_metric: CanonicalESGMetric | None = None
-        best_score = 0.0
+        scored: list[tuple[float, CanonicalESGMetric]] = []
         used_sem = False
 
         for idx, metric in enumerate(CANONICAL_METRICS):
-            # Guardrail: prevent cross-domain false mapping when unit clearly contradicts metric
             if unit_lower and any(u == unit_lower for u in metric.incompatible_units):
                 continue
+            if any(ex in q_lower for ex in metric.exclusion_terms) and not any(
+                syn in q_lower for syn in metric.synonyms
+            ):
+                continue
 
-            # Rule / phrase match score
             phrase_hits = sum(1 for syn in metric.synonyms if syn in q_lower)
             syn_tokens = set().union(*(_tokenize(s) for s in metric.synonyms)) | _tokenize(metric.name)
             overlap = len(q_tokens & syn_tokens) / max(1, min(len(q_tokens), len(syn_tokens)))
-            rule_score = min(1.0, (0.42 * min(phrase_hits, 2)) + (0.35 * overlap))
+            rule_score = min(1.0, (0.45 * min(phrase_hits, 2)) + (0.35 * overlap))
 
             if unit_lower and any(u == unit_lower for u in metric.compatible_units):
                 rule_score = min(1.0, rule_score + 0.12)
@@ -207,17 +242,31 @@ class SemanticQuestionMapper:
             else:
                 score = rule_score
 
-            if score > best_score:
-                best_score = score
-                best_metric = metric
+            scored.append((score, metric))
 
-        if best_metric is None or best_score < 0.32:
+        if not scored:
+            return SemanticMappingResult(
+                mapped_metric=hint_metric_name.strip() if hint_metric_name else None,
+                mapped_category=None,
+                framework_indicator=None,
+                confidence=0.0,
+                method="unmapped",
+                ambiguous=True,
+            )
+
+        scored.sort(key=lambda pair: pair[0], reverse=True)
+        best_score, best_metric = scored[0]
+        second_score = scored[1][0] if len(scored) > 1 else 0.0
+        is_ambiguous = best_score >= 0.32 and (best_score - second_score) < 0.03
+
+        if best_score < 0.32:
             return SemanticMappingResult(
                 mapped_metric=hint_metric_name.strip() if hint_metric_name else None,
                 mapped_category=None,
                 framework_indicator=None,
                 confidence=round(best_score, 4),
                 method="unmapped",
+                ambiguous=True,
             )
 
         return SemanticMappingResult(
@@ -226,4 +275,5 @@ class SemanticQuestionMapper:
             framework_indicator=best_metric.framework_indicator,
             confidence=round(min(1.0, best_score), 4),
             method="rules+fastembed" if used_sem else "rules+keyword",
+            ambiguous=is_ambiguous,
         )

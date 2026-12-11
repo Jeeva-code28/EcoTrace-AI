@@ -109,7 +109,8 @@ class Settings(BaseSettings):
 
     @property
     def has_gemini_key(self) -> bool:
-        return bool(self.gemini_api_key and self.gemini_api_key.get_secret_value().strip())
+        val = self.get_gemini_secret_value()
+        return bool(val and val.strip())
 
     @property
     def llm_active(self) -> bool:
@@ -121,9 +122,13 @@ class Settings(BaseSettings):
         return self.environment != "production" and self.enable_fault_injection
 
     def get_gemini_secret_value(self) -> str | None:
-        if not self.has_gemini_key or self.gemini_api_key is None:
+        if self.gemini_api_key is None:
             return None
-        return self.gemini_api_key.get_secret_value().strip()
+        if isinstance(self.gemini_api_key, str):
+            cleaned = self.gemini_api_key.strip()
+            return cleaned or None
+        cleaned = self.gemini_api_key.get_secret_value().strip()
+        return cleaned or None
 
     def safe_summary(self) -> dict[str, Any]:
         """Return non-sensitive configuration summary safe for UI and logs."""

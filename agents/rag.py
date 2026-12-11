@@ -6,7 +6,6 @@ from pydantic import BaseModel
 
 from agents.base import AgentContext, BaseAgent
 from retrieval import RetrievalFilters
-from services.questionnaire_service import QuestionnaireService
 
 
 class RAGInput(BaseModel):
@@ -20,6 +19,8 @@ class RAGOutput(BaseModel):
     answered_count: int
     insufficient_count: int
     retrieval_mode: str = "keyword (FTS5)"
+    degraded_mode: bool = False
+    degraded_reason: str | None = None
     skipped: bool = False
     summary: str
 
@@ -47,8 +48,14 @@ class RAGAgent(BaseAgent):
                 None,
             )
 
+        from services.questionnaire_service import QuestionnaireService
+
         q_svc = QuestionnaireService(ctx.settings, ctx.db, ctx.repo, enable_semantic=ctx.enable_semantic)
-        filters = RetrievalFilters(company=ctx.company, reporting_year=ctx.reporting_year)
+        filters = RetrievalFilters(
+            company=ctx.company,
+            reporting_year=ctx.reporting_year,
+            reporting_period=ctx.reporting_period,
+        )
         res = q_svc.process_questionnaire(
             qid,
             workflow_run_id=ctx.workflow_run_id,
@@ -57,15 +64,26 @@ class RAGAgent(BaseAgent):
             max_questions=payload.max_questions,
             use_llm=ctx.use_llm,
         )
+
+        degraded = "hybrid" not in res.retrieval_mode
+        degraded_reason: str | None = None
+        if degraded:
+            if not ctx.enable_semantic:
+                degraded_reason = "Semantic retrieval disabled by configuration; running FTS5 keyword retrieval."
+            else:
+                degraded_reason = q_svc.retriever.embeddings.last_error or "FastEmbed unavailable; fell back to FTS5 keyword retrieval."
+
         out = RAGOutput(
             processed_count=res.processed_count,
             answered_count=res.verified_or_review_count,
             insufficient_count=res.insufficient_count,
             retrieval_mode=res.retrieval_mode,
+            degraded_mode=degraded,
+            degraded_reason=degraded_reason,
             summary=(
                 f"Processed {res.processed_count} questions via {res.retrieval_mode}: "
                 f"{res.verified_or_review_count} grounded, {res.insufficient_count} insufficient."
             ),
         )
-        logs = [out.summary]
+        logs = [out.summary] + ([f"Degraded mode notice: {degraded_reason}"] if degraded_reason else [])
         return out, logs, res.total_tokens_used or None

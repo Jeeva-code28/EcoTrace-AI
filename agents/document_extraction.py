@@ -7,7 +7,6 @@ from pydantic import BaseModel, Field
 
 from agents.base import AgentContext, BaseAgent
 from core.exceptions import DuplicateDocumentError
-from services.document_service import DocumentService
 
 
 class DocumentExtractionInput(BaseModel):
@@ -47,6 +46,8 @@ class DocumentExtractionAgent(BaseAgent):
                 [f"No new files passed; {existing_docs} document(s) already indexed in SQLite."],
                 None,
             )
+
+        from services.document_service import DocumentService
 
         svc = DocumentService(ctx.settings, ctx.repo)
         processed = 0

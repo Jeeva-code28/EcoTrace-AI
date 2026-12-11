@@ -183,7 +183,7 @@ Measured on Python `3.13.17` (Windows 11 AMD64) with `ENABLE_LLM=false`:
 
 | Metric / Benchmark | Measured Result | Scope / Notes |
 | :--- | :---: | :--- |
-| **Automated Test Suite (`pytest`)** | **34 / 34 passed** | Unit, integration, 500-row CSV, 12-agent recovery, citation-gated review, security, benchmark, 7-page UI `AppTest` |
+| **Automated Test Suite (`pytest`)** | **40 / 40 passed** | Unit, integration, 12-agent audit (`docs/12_AGENT_AUDIT_REPORT.md`), 500-row CSV, fault recovery, citation-gated review, security, benchmark, 7-page UI `AppTest` |
 | **Dependency Audit (`pip-audit`)** | **0 known vulnerabilities** | Verified across all installed `.venv` packages |
 | **Extraction Accuracy** | **100.0%** | Ground-truth sample `N=6` fields across `data/demo/` PDF/XLSX/DOCX |
 | **Questionnaire Auto-Fill Accuracy** | **100.0%** | Ground-truth sample `N=12` items (6 grounded disclosures + 6 abstentions) |

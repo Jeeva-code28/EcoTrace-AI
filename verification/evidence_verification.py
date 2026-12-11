@@ -21,7 +21,12 @@ class VerificationService:
         self.conflict_detector = ConflictDetector(db, repo)
 
     def verify_questionnaire_answers(
-        self, questionnaire_id: str, *, workflow_run_id: str | None = None
+        self,
+        questionnaire_id: str,
+        *,
+        workflow_run_id: str | None = None,
+        company: str | None = None,
+        reporting_period: str | None = None,
     ) -> dict[str, Any]:
         with self.db.transaction() as conn:
             rows = [
@@ -30,13 +35,37 @@ class VerificationService:
                     """
                     SELECT a.*, q.question_id
                     FROM answers a
+                    INNER JOIN (
+                        SELECT question_pk, MAX(rowid) AS max_rowid
+                        FROM answers
+                        GROUP BY question_pk
+                    ) latest ON latest.max_rowid = a.rowid
                     JOIN questions q ON q.id = a.question_pk
                     WHERE q.questionnaire_id = ?;
                     """,
                     (questionnaire_id,),
                 ).fetchall()
             ]
-        checks: list[CitationCheckResult] = [validate_answer_citations(r, self.repo) for r in rows]
+        checks: list[CitationCheckResult] = [
+            validate_answer_citations(
+                r,
+                self.repo,
+                expected_company=company,
+                expected_period=reporting_period,
+            )
+            for r in rows
+        ]
+        failed_details: list[dict[str, Any]] = []
+        for row, chk in zip(rows, checks):
+            if not chk.passed:
+                failed_details.append({"answer_id": chk.answer_id, "issues": chk.issues})
+                if not row.get("is_locked"):
+                    with self.db.transaction() as conn:
+                        conn.execute(
+                            "UPDATE answers SET status = 'NEEDS_REVIEW', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE answer_id = ?;",
+                            (chk.answer_id,),
+                        )
+
         conflicts = self.conflict_detector.detect_conflicts(workflow_run_id=workflow_run_id)
         passed = sum(1 for c in checks if c.passed)
         return {
@@ -44,6 +73,7 @@ class VerificationService:
             "citations_passed": passed,
             "citations_failed": len(checks) - passed,
             "conflicts_detected": len(conflicts),
+            "failed_details": failed_details,
         }
 
     def list_conflicts(self, status: str | None = None) -> list[dict[str, Any]]:

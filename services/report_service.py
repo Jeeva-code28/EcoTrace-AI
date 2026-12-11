@@ -24,6 +24,7 @@ class GeneratedReportFiles:
     markdown_path: Path
     html_path: Path
     csv_path: Path | None
+    xlsx_path: Path | None
     summary: str
 
 
@@ -49,24 +50,59 @@ class ReportService:
         counts = self.repo.get_dashboard_counts()
 
         with self.db.transaction() as conn:
-            calcs = [
-                dict(r)
-                for r in conn.execute("SELECT * FROM calculations ORDER BY created_at DESC LIMIT 50;").fetchall()
-            ]
-            comp_rows = [
-                dict(r)
-                for r in conn.execute(
-                    """
-                    SELECT cr.*, r.rule_code, r.title, r.framework
-                    FROM compliance_results cr
-                    JOIN compliance_rules r ON r.rule_id = cr.rule_id
-                    ORDER BY r.rule_code ASC;
-                    """
-                ).fetchall()
-            ]
+            if workflow_run_id:
+                calcs = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM calculations WHERE workflow_run_id = ? ORDER BY created_at DESC LIMIT 50;",
+                        (workflow_run_id,),
+                    ).fetchall()
+                ]
+                comp_rows = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT cr.*, r.rule_code, r.title, r.framework
+                        FROM compliance_results cr
+                        JOIN compliance_rules r ON r.rule_id = cr.rule_id
+                        WHERE cr.workflow_run_id = ?
+                        ORDER BY r.rule_code ASC;
+                        """,
+                        (workflow_run_id,),
+                    ).fetchall()
+                ]
+            else:
+                calcs = []
+                comp_rows = []
+            if not calcs:
+                calcs = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM calculations WHERE (? IS NULL OR LOWER(COALESCE(company, '')) = LOWER(?)) ORDER BY created_at DESC LIMIT 50;",
+                        (company, company),
+                    ).fetchall()
+                ]
+            if not comp_rows:
+                comp_rows = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT cr.*, r.rule_code, r.title, r.framework
+                        FROM compliance_results cr
+                        JOIN compliance_rules r ON r.rule_id = cr.rule_id
+                        WHERE (? IS NULL OR LOWER(COALESCE(cr.company, '')) = LOWER(?))
+                        ORDER BY r.rule_code ASC;
+                        """,
+                        (company, company),
+                    ).fetchall()
+                ]
             conflicts = [
                 dict(r)
                 for r in conn.execute("SELECT * FROM conflicts ORDER BY created_at DESC LIMIT 50;").fetchall()
+            ]
+            approvals = [
+                dict(r)
+                for r in conn.execute("SELECT * FROM approvals ORDER BY created_at DESC LIMIT 50;").fetchall()
             ]
 
         csv_path: Path | None = None
@@ -138,6 +174,15 @@ class ReportService:
                 ]
             )
 
+        md_lines.extend(["", "## 6. Human Approvals & Governance"])
+        if approvals:
+            for ap in approvals[:20]:
+                md_lines.append(
+                    f"- `{ap['target_type']}:{ap['target_id']}` -> **{ap['decision']}** by {ap['reviewer_name']} ({ap['rationale']})"
+                )
+        else:
+            md_lines.append("_No human approvals recorded yet._")
+
         md_content = "\n".join(md_lines)
         md_path = self.settings.reports_dir / f"{report_id}_esg_report.md"
         md_path.write_text(md_content, encoding="utf-8")
@@ -173,6 +218,14 @@ class ReportService:
         html_path = self.settings.reports_dir / f"{report_id}_esg_report.html"
         html_path.write_text(html_body, encoding="utf-8")
 
+        xlsx_bytes = self.export_esg_excel_bytes(
+            company=company,
+            reporting_period=reporting_period,
+            questionnaire_id=questionnaire_id,
+        )
+        xlsx_path = self.settings.reports_dir / f"{report_id}_esg_audit.xlsx"
+        xlsx_path.write_bytes(xlsx_bytes)
+
         self.repo.log_audit_event(
             AuditEventRecord(
                 event_id=new_id("evt"),
@@ -181,8 +234,13 @@ class ReportService:
                 actor="report_generation",
                 entity_type="report",
                 entity_id=report_id,
-                summary=f"Generated Markdown/HTML ESG report '{md_path.name}'.",
-                payload={"markdown_path": str(md_path), "html_path": str(html_path), "csv_path": str(csv_path) if csv_path else None},
+                summary=f"Generated Markdown/HTML/XLSX ESG report '{md_path.name}'.",
+                payload={
+                    "markdown_path": str(md_path),
+                    "html_path": str(html_path),
+                    "csv_path": str(csv_path) if csv_path else None,
+                    "xlsx_path": str(xlsx_path),
+                },
             )
         )
         return GeneratedReportFiles(
@@ -190,6 +248,7 @@ class ReportService:
             markdown_path=md_path,
             html_path=html_path,
             csv_path=csv_path,
+            xlsx_path=xlsx_path,
             summary=f"Generated ESG report {report_id} ({md_path.name}).",
         )
 
