@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     fastembed_cache_path: str = Field(
         default="data/processed/model_cache", alias="FASTEMBED_CACHE_PATH"
     )
+    uploads_dir_path: str = Field(default="data/uploads", alias="UPLOADS_DIR")
+    reports_dir_path: str = Field(default="reports", alias="REPORTS_DIR")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
     @field_validator("gemini_api_key", mode="before")
@@ -97,7 +99,8 @@ class Settings(BaseSettings):
 
     @property
     def uploads_dir(self) -> Path:
-        return (PROJECT_ROOT / "data" / "uploads").resolve()
+        raw = Path(self.uploads_dir_path)
+        return raw if raw.is_absolute() else (PROJECT_ROOT / raw).resolve()
 
     @property
     def processed_dir(self) -> Path:
@@ -105,7 +108,8 @@ class Settings(BaseSettings):
 
     @property
     def reports_dir(self) -> Path:
-        return (PROJECT_ROOT / "reports").resolve()
+        raw = Path(self.reports_dir_path)
+        return raw if raw.is_absolute() else (PROJECT_ROOT / raw).resolve()
 
     @property
     def has_gemini_key(self) -> bool:
@@ -122,13 +126,16 @@ class Settings(BaseSettings):
         return self.environment != "production" and self.enable_fault_injection
 
     def get_gemini_secret_value(self) -> str | None:
-        if self.gemini_api_key is None:
-            return None
-        if isinstance(self.gemini_api_key, str):
-            cleaned = self.gemini_api_key.strip()
-            return cleaned or None
-        cleaned = self.gemini_api_key.get_secret_value().strip()
-        return cleaned or None
+        if self.gemini_api_key is not None:
+            if isinstance(self.gemini_api_key, str):
+                cleaned = self.gemini_api_key.strip()
+                if cleaned:
+                    return cleaned
+            else:
+                cleaned = self.gemini_api_key.get_secret_value().strip()
+                if cleaned:
+                    return cleaned
+        return _read_streamlit_secret("GEMINI_API_KEY")
 
     def safe_summary(self) -> dict[str, Any]:
         """Return non-sensitive configuration summary safe for UI and logs."""

@@ -65,9 +65,16 @@ class EvidenceService:
         *,
         document_id: str | None = None,
         category: str | None = None,
+        company: str | None = None,
+        reporting_period: str | None = None,
         limit: int = 500,
     ) -> list[EvidenceView]:
-        rows = self.repo.list_evidence(document_id=document_id, limit=limit)
+        rows = self.repo.list_evidence(
+            document_id=document_id,
+            limit=limit,
+            company=company,
+            reporting_period=reporting_period,
+        )
         views = [self._to_view(r) for r in rows]
         if category and category != "All":
             views = [v for v in views if v.metric_category == category]

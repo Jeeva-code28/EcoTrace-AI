@@ -11,6 +11,7 @@ from core.config import Settings
 from core.exceptions import EcoTraceError
 from database import DatabaseManager, EcoTraceRepository
 from frontend.components.ui_helpers import paginate_items, render_kpi_card, render_page_header
+from frontend.components.workspace_context import get_active_workspace, render_workspace_scope_banner
 from frontend.styles.theme import PALETTE
 from services.calculation_service import CalculationService
 
@@ -23,8 +24,10 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     )
 
     calc_svc = CalculationService(db, repo)
+    active_company, active_period = get_active_workspace()
+    render_workspace_scope_banner("Calculations shown and created here attach cleanly to the active entity.")
     factors = calc_svc.list_factors()
-    calcs = calc_svc.list_calculations()
+    calcs = calc_svc.list_calculations(company=active_company)
 
     scope_totals = {"Scope 1": Decimal("0"), "Scope 2": Decimal("0"), "Scope 3": Decimal("0")}
     for c in calcs:
@@ -60,7 +63,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
 
                 c4, c5, c6 = st.columns(3)
                 boundary = c4.text_input("Organisational Boundary", value="Operational Control")
-                rep_year = c5.text_input("Reporting Year", value="2024")
+                rep_year = c5.text_input("Reporting Year", value=active_period or "2024")
                 contractual = c6.text_input("Contractual Instrument (Scope 2 Mkt)", value="")
                 run_btn = st.form_submit_button("Calculate Emissions (Decimal)", type="primary")
 
@@ -74,6 +77,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         activity_unit=act_unit,
                         factor_code=chosen_f["factor_code"] if chosen_f else None,
                         methodology=methodology,
+                        company=active_company,
                         organisational_boundary=boundary.strip() or None,
                         reporting_year=rep_year.strip() or None,
                         contractual_instrument=contractual.strip() or None,

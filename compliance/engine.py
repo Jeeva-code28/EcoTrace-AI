@@ -71,7 +71,16 @@ class ComplianceEngine:
         with self.db.transaction() as conn:
             open_conflicts = [
                 dict(r)
-                for r in conn.execute("SELECT * FROM conflicts WHERE status = 'OPEN';").fetchall()
+                for r in conn.execute(
+                    """
+                    SELECT c.*
+                    FROM conflicts c
+                    LEFT JOIN evidence e ON e.evidence_id = c.evidence_a_id
+                    WHERE c.status = 'OPEN'
+                      AND (? IS NULL OR LOWER(COALESCE(e.company, '')) = LOWER(?));
+                    """,
+                    (ctx.company, ctx.company),
+                ).fetchall()
             ]
         conflict_metrics = {str(c["metric_name"]).lower() for c in open_conflicts}
 

@@ -76,14 +76,32 @@ class VerificationService:
             "failed_details": failed_details,
         }
 
-    def list_conflicts(self, status: str | None = None) -> list[dict[str, Any]]:
+    def list_conflicts(
+        self,
+        status: str | None = None,
+        *,
+        company: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status:
+            clauses.append("c.status = ?")
+            params.append(status)
+        if company:
+            clauses.append("LOWER(COALESCE(e.company, '')) = LOWER(?)")
+            params.append(company)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.db.transaction() as conn:
-            if status:
-                rows = conn.execute(
-                    "SELECT * FROM conflicts WHERE status = ? ORDER BY created_at DESC;", (status,)
-                ).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM conflicts ORDER BY created_at DESC;").fetchall()
+            rows = conn.execute(
+                f"""
+                SELECT c.*, e.company AS evidence_company
+                FROM conflicts c
+                LEFT JOIN evidence e ON e.evidence_id = c.evidence_a_id
+                {where}
+                ORDER BY c.created_at DESC;
+                """,
+                params,
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def resolve_conflict(

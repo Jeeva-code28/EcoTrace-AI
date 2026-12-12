@@ -39,24 +39,53 @@ class BenchmarkService:
         self.db = db
         self.repo = repo
 
-    def compute_live_coverage_and_validation(self) -> tuple[float | None, float | None, int, int]:
+    def compute_live_coverage_and_validation(
+        self,
+        *,
+        questionnaire_id: str | None = None,
+    ) -> tuple[float | None, float | None, int, int]:
         """Compute evidence coverage and citation validation pass rate strictly from SQLite."""
         with self.db.transaction() as conn:
-            total_q = int(conn.execute("SELECT COUNT(*) FROM questions;").fetchone()[0])
-            latest_answers = [
-                dict(r)
-                for r in conn.execute(
-                    """
-                    SELECT a.*
-                    FROM answers a
-                    INNER JOIN (
-                        SELECT question_pk, MAX(rowid) AS max_rowid
-                        FROM answers
-                        GROUP BY question_pk
-                    ) latest ON latest.max_rowid = a.rowid;
-                    """
-                ).fetchall()
-            ]
+            if questionnaire_id:
+                total_q = int(
+                    conn.execute(
+                        "SELECT COUNT(*) FROM questions WHERE questionnaire_id = ?;",
+                        (questionnaire_id,),
+                    ).fetchone()[0]
+                )
+                latest_answers = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT a.*
+                        FROM answers a
+                        JOIN questions q ON q.id = a.question_pk
+                        INNER JOIN (
+                            SELECT question_pk, MAX(rowid) AS max_rowid
+                            FROM answers
+                            GROUP BY question_pk
+                        ) latest ON latest.max_rowid = a.rowid
+                        WHERE q.questionnaire_id = ?;
+                        """,
+                        (questionnaire_id,),
+                    ).fetchall()
+                ]
+            else:
+                total_q = int(conn.execute("SELECT COUNT(*) FROM questions;").fetchone()[0])
+                latest_answers = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT a.*
+                        FROM answers a
+                        INNER JOIN (
+                            SELECT question_pk, MAX(rowid) AS max_rowid
+                            FROM answers
+                            GROUP BY question_pk
+                        ) latest ON latest.max_rowid = a.rowid;
+                        """
+                    ).fetchall()
+                ]
         if not latest_answers:
             return None, None, 0, total_q
 
@@ -79,10 +108,13 @@ class BenchmarkService:
         self,
         *,
         questionnaire_id: str | None = None,
+        company: str | None = None,
         benchmark_path: Path = DEFAULT_BENCHMARK_PATH,
     ) -> EvaluationMetricsSummary:
         """Evaluate extraction and questionnaire accuracy against verified ground truth."""
-        ev_cov, val_rate, answered_cnt, total_q = self.compute_live_coverage_and_validation()
+        ev_cov, val_rate, answered_cnt, total_q = self.compute_live_coverage_and_validation(
+            questionnaire_id=questionnaire_id
+        )
 
         if not benchmark_path.exists():
             return EvaluationMetricsSummary(
@@ -95,11 +127,22 @@ class BenchmarkService:
             )
 
         data = json.loads(benchmark_path.read_text(encoding="utf-8"))
+        demo_company = str(data.get("source_company") or "").strip().lower()
+        if company and demo_company and company.strip().lower() != demo_company:
+            return EvaluationMetricsSummary(
+                extraction_accuracy_pct=None,
+                questionnaire_accuracy_pct=None,
+                evidence_coverage_pct=ev_cov,
+                validation_pass_rate_pct=val_rate,
+                answered_count=answered_cnt,
+                total_questions=total_q,
+            )
+
         ext_cases: list[dict[str, Any]] = data.get("extraction_fields", [])
         q_cases: list[dict[str, Any]] = data.get("questionnaire_items", [])
 
         # 1. Extraction accuracy over real ingested evidence
-        all_ev = self.repo.list_evidence(limit=5000)
+        all_ev = self.repo.list_evidence(limit=5000, company=company)
         ext_correct = 0
         for item in ext_cases:
             expected_sub = str(item.get("expected_value_substring") or "").lower()

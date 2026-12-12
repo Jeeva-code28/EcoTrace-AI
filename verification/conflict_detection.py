@@ -92,14 +92,25 @@ class ConflictDetector:
         self.db = db
         self.repo = repo
 
-    def detect_conflicts(self, *, workflow_run_id: str | None = None) -> list[ConflictRecord]:
-        evidence_rows = self.repo.list_evidence(limit=5000)
-        by_metric: dict[str, list[dict[str, Any]]] = {}
+    def detect_conflicts(
+        self,
+        *,
+        workflow_run_id: str | None = None,
+        company: str | None = None,
+        reporting_year: str | None = None,
+    ) -> list[ConflictRecord]:
+        evidence_rows = self.repo.list_evidence(
+            limit=5000,
+            company=company,
+            reporting_period=reporting_year,
+        )
+        by_company_metric: dict[tuple[str, str], list[dict[str, Any]]] = {}
         for row in evidence_rows:
             m = str(row.get("metric_name") or "").strip()
             if not m:
                 continue
-            by_metric.setdefault(m, []).append(row)
+            comp_key = str(row.get("company") or "__unspecified__").strip().lower()
+            by_company_metric.setdefault((comp_key, m), []).append(row)
 
         # Avoid duplicating already-logged conflict pairs
         with self.db.transaction() as conn:
@@ -109,7 +120,7 @@ class ConflictDetector:
             }
 
         detected: list[ConflictRecord] = []
-        for metric_name, rows in by_metric.items():
+        for (_comp_key, metric_name), rows in by_company_metric.items():
             for i in range(len(rows)):
                 for j in range(i + 1, len(rows)):
                     ev_a, ev_b = rows[i], rows[j]

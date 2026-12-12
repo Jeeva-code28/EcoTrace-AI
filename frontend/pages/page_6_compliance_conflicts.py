@@ -11,6 +11,7 @@ from core.config import Settings
 from core.exceptions import EcoTraceError
 from database import DatabaseManager, EcoTraceRepository
 from frontend.components.ui_helpers import render_kpi_card, render_page_header, status_badge_html
+from frontend.components.workspace_context import get_active_workspace, render_workspace_scope_banner
 from services.evidence_service import EvidenceService
 from verification.evidence_verification import VerificationService
 
@@ -25,13 +26,15 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     comp_engine = ComplianceEngine(db, repo)
     ver_svc = VerificationService(db, repo)
     ev_svc = EvidenceService(repo)
+    active_company, active_period = get_active_workspace()
+    render_workspace_scope_banner("Compliance checks and conflict scans stay strictly within the active entity.")
 
     with st.container(border=True):
         st.subheader("Run BRSR Disclosure Evaluation")
         with st.form("comp_eval_form"):
             c1, c2, c3, c4 = st.columns(4)
-            company = c1.text_input("Company Filter (optional)", value="")
-            rep_year = c2.text_input("Reporting Year (optional)", value="")
+            company = c1.text_input("Company Filter (optional)", value=active_company or "")
+            rep_year = c2.text_input("Reporting Year (optional)", value=active_period or "")
             has_ind = c3.checkbox("Industrial / Water Facilities Applicable", value=True)
             scope3_mat = c4.checkbox("Scope 3 Material / Leadership Enabled", value=True)
             if st.form_submit_button("Evaluate BRSR Framework", type="primary"):
@@ -57,11 +60,13 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 INNER JOIN (
                     SELECT rule_id, MAX(rowid) AS max_rowid
                     FROM compliance_results
+                    WHERE (? IS NULL OR LOWER(COALESCE(company, '')) = LOWER(?))
                     GROUP BY rule_id
                 ) latest ON latest.max_rowid = cr.rowid
                 JOIN compliance_rules r ON r.rule_id = cr.rule_id
                 ORDER BY r.rule_code ASC;
-                """
+                """,
+                (active_company, active_company),
             ).fetchall()
         ]
         conflict_approvals = [
@@ -71,7 +76,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             ).fetchall()
         ]
 
-    conflicts = ver_svc.list_conflicts()
+    conflicts = ver_svc.list_conflicts(company=active_company)
     open_conflicts = [c for c in conflicts if c["status"] == "OPEN"]
 
     if comp_rows:
@@ -132,7 +137,10 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     st.divider()
     st.subheader("Conflicting Evidence Review & Resolution")
     if st.button("Scan Indexed Evidence for Conflicts"):
-        detected = ver_svc.conflict_detector.detect_conflicts()
+        detected = ver_svc.conflict_detector.detect_conflicts(
+            company=active_company,
+            reporting_year=active_period,
+        )
         st.info(f"Conflict scan complete: {len(detected)} new conflict(s) flagged.")
         st.rerun()
 

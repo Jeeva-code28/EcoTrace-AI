@@ -11,6 +11,7 @@ from core.config import Settings
 from core.security import escape_html
 from database import DatabaseManager, EcoTraceRepository
 from frontend.components.ui_helpers import render_kpi_card, render_page_header
+from frontend.components.workspace_context import get_active_workspace, render_workspace_scope_banner
 from frontend.styles.theme import PALETTE
 from services.workflow_service import WorkflowService
 
@@ -57,7 +58,14 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     )
 
     wf_svc = WorkflowService(settings, db, repo)
-    workflows = wf_svc.list_workflows(limit=25)
+    active_company, active_period = get_active_workspace()
+    render_workspace_scope_banner("Workflow runs execute against the selected entity filter below.")
+    all_workflows = wf_svc.list_workflows(limit=50)
+    workflows = (
+        [w for w in all_workflows if (w.get("company") or "").strip().lower() == active_company.lower()]
+        if active_company
+        else all_workflows
+    )
     reg_agents = wf_svc.list_registered_agents()
 
     # Global Workflow Reliability Metrics
@@ -92,8 +100,8 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 value="Evaluate corporate ESG disclosures, compute emissions, verify BRSR compliance, and detect conflicts.",
             )
             c1, c2, c3, c4 = st.columns(4)
-            company = c1.text_input("Company Filter (optional)", value="")
-            rep_year = c2.text_input("Reporting Year (optional)", value="")
+            company = c1.text_input("Company Filter (optional)", value=active_company or "")
+            rep_year = c2.text_input("Reporting Year (optional)", value=active_period or "")
             qnr_choice = c3.selectbox("Questionnaire", list(qnr_map.keys()))
             max_q = c4.number_input("Max Questions in RAG (0 = All)", min_value=0, max_value=500, value=25, step=25)
 

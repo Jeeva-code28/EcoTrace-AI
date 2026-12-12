@@ -11,6 +11,11 @@ import streamlit as st
 from core.config import Settings
 from database import DatabaseManager, EcoTraceRepository
 from frontend.components.ui_helpers import render_kpi_card, render_page_header
+from frontend.components.workspace_context import (
+    get_active_workspace,
+    render_workspace_scope_banner,
+    set_active_workspace,
+)
 from frontend.styles.theme import PALETTE
 from services.benchmark_service import BenchmarkService
 from services.demo_loader import load_public_demo_dataset
@@ -27,12 +32,38 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     bench = BenchmarkService(settings, db, repo)
     wf_svc = WorkflowService(settings, db, repo)
 
+    active_company, active_period = get_active_workspace()
+    render_workspace_scope_banner("Switch entity or reset session data in the sidebar Workspace Controls.")
+
     with db.transaction() as conn:
-        docs_all = [dict(r) for r in conn.execute("SELECT * FROM documents ORDER BY created_at DESC;").fetchall()]
-        ev_all = [dict(r) for r in conn.execute("SELECT * FROM evidence;").fetchall()]
-        calcs_all = [dict(r) for r in conn.execute("SELECT * FROM calculations;").fetchall()]
-        conflicts_all = [dict(r) for r in conn.execute("SELECT * FROM conflicts;").fetchall()]
-        comp_all = [dict(r) for r in conn.execute("SELECT * FROM compliance_results;").fetchall()]
+        docs_all = repo.list_documents(company=active_company, reporting_period=active_period)
+        ev_all = repo.list_evidence(limit=5000, company=active_company, reporting_period=active_period)
+        calcs_all = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM calculations WHERE (? IS NULL OR LOWER(COALESCE(company, '')) = LOWER(?));",
+                (active_company, active_company),
+            ).fetchall()
+        ]
+        conflicts_all = [
+            dict(r)
+            for r in conn.execute(
+                """
+                SELECT c.*
+                FROM conflicts c
+                LEFT JOIN evidence e ON e.evidence_id = c.evidence_a_id
+                WHERE (? IS NULL OR LOWER(COALESCE(e.company, '')) = LOWER(?));
+                """,
+                (active_company, active_company),
+            ).fetchall()
+        ]
+        comp_all = [
+            dict(r)
+            for r in conn.execute(
+                "SELECT * FROM compliance_results WHERE (? IS NULL OR LOWER(COALESCE(company, '')) = LOWER(?));",
+                (active_company, active_company),
+            ).fetchall()
+        ]
         qnr_row = conn.execute(
             "SELECT questionnaire_id, name, total_questions FROM questionnaires ORDER BY created_at DESC LIMIT 1;"
         ).fetchone()
@@ -50,37 +81,27 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             ).fetchall()
         ]
 
-    # Top-level reporting-period & company filters
-    periods = sorted({str(d.get("reporting_period") or d.get("reporting_year") or "") for d in docs_all if d.get("reporting_period") or d.get("reporting_year")})
-    companies = sorted({str(d.get("company") or "") for d in docs_all if d.get("company")})
-
-    fc1, fc2, fc3 = st.columns([2, 2, 2.2])
-    sel_company = fc1.selectbox("Company Filter", ["All Entities"] + companies)
-    sel_period = fc2.selectbox("Reporting Period Filter", ["All Periods"] + periods)
-    with fc3:
-        st.write("")
+    fc1, fc2 = st.columns([3.2, 1.4])
+    with fc1:
+        if not docs_all:
+            st.info("Workspace is currently empty for this scope. Upload company files in Document Intelligence or load the curated public demo.")
+    with fc2:
         if st.button("Load Public Demo Dataset", type="primary", use_container_width=True):
             with st.spinner("Ingesting public demo documents & 500-question benchmark..."):
                 res = load_public_demo_dataset(settings, db, repo)
+            set_active_workspace("Infosys (Public Demo)", "FY 2022-23")
             st.success(
                 f"Loaded {res['ingested_docs']} new doc(s) ({res['skipped_duplicates']} already present), "
                 f"{res['evidence_added']} evidence record(s), {res['questionnaire_questions']} questions."
             )
             st.rerun()
 
-    def _keep_doc_row(row: dict) -> bool:
-        if sel_company != "All Entities" and (row.get("company") or "") != sel_company:
-            return False
-        if sel_period != "All Periods" and (row.get("reporting_period") or row.get("reporting_year") or "") != sel_period:
-            return False
-        return True
-
-    docs = [d for d in docs_all if _keep_doc_row(d)]
-    ev_filtered = [e for e in ev_all if _keep_doc_row(e)]
-    calcs = [c for c in calcs_all if (sel_company == "All Entities" or (c.get("company") or sel_company) == sel_company)]
+    docs = docs_all
+    ev_filtered = ev_all
+    calcs = calcs_all
 
     latest_qid = qnr_row["questionnaire_id"] if qnr_row else None
-    eval_summary = bench.evaluate_ground_truth(questionnaire_id=latest_qid)
+    eval_summary = bench.evaluate_ground_truth(questionnaire_id=latest_qid, company=active_company)
 
     total_tco2e = sum(
         (Decimal(str(c["output_tco2e"])) for c in calcs if c.get("status") == "CALCULATED" and c.get("output_tco2e") is not None),

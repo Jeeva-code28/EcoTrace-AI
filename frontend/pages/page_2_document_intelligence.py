@@ -10,6 +10,11 @@ from core.exceptions import EcoTraceError
 from core.security import compute_sha256_bytes
 from database import DatabaseManager, EcoTraceRepository
 from frontend.components.ui_helpers import paginate_items, render_kpi_card, render_page_header, status_badge_html
+from frontend.components.workspace_context import (
+    get_active_workspace,
+    render_workspace_scope_banner,
+    set_active_workspace,
+)
 from services.document_service import DocumentService
 from services.evidence_service import EvidenceService
 
@@ -23,6 +28,8 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
 
     doc_svc = DocumentService(settings, repo)
     ev_svc = EvidenceService(repo)
+    active_company, active_period = get_active_workspace()
+    render_workspace_scope_banner("Uploads default to this workspace; enter a new Company Name to start an isolated entity.")
 
     with st.container(border=True):
         st.subheader("Upload & Preview Documents")
@@ -50,9 +57,9 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             st.dataframe(preview_rows, use_container_width=True, hide_index=True)
 
         c1, c2, c3 = st.columns(3)
-        company = c1.text_input("Company Name (optional)", placeholder="e.g., Infosys Limited")
+        company = c1.text_input("Company Name (optional)", value=active_company or "", placeholder="e.g., Infosys Limited")
         rep_year = c2.text_input("Reporting Year (optional)", placeholder="e.g., 2023")
-        rep_period = c3.text_input("Reporting Period (optional)", placeholder="e.g., FY 2022-23")
+        rep_period = c3.text_input("Reporting Period (optional)", value=active_period or "", placeholder="e.g., FY 2022-23")
 
         if st.button("Process & Extract Uploaded Files", type="primary"):
             if not uploaded_files:
@@ -60,6 +67,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             else:
                 prog = st.progress(0.0, text="Starting extraction...")
                 total_f = len(uploaded_files)
+                ingested_any = False
                 for idx, up in enumerate(uploaded_files, start=1):
                     prog.progress((idx - 1) / total_f, text=f"Extracting {up.name} ({idx}/{total_f})...")
                     try:
@@ -70,6 +78,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                             reporting_year=rep_year.strip() or None,
                             reporting_period=rep_period.strip() or None,
                         )
+                        ingested_any = True
                         st.success(f"Ingested **{up.name}** (`{summary.extraction_status}`) — {summary.evidence_count} evidence record(s).")
                         for w in summary.warnings:
                             st.warning(f"{up.name}: {w}")
@@ -77,8 +86,13 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         st.error(f"{up.name}: {exc}")
                     prog.progress(idx / total_f, text=f"Completed {idx}/{total_f}")
                 prog.empty()
+                if ingested_any and company.strip():
+                    set_active_workspace(
+                        company.strip(),
+                        rep_period.strip() or rep_year.strip() or None,
+                    )
 
-    docs = repo.list_documents()
+    docs = repo.list_documents(company=active_company, reporting_period=active_period)
     if not docs:
         st.info("No documents indexed yet. Upload files above or click 'Load Public Demo Dataset' on the Executive Dashboard.")
         return
@@ -134,7 +148,13 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     sel_doc = ec2.selectbox("Filter by Document", list(doc_options.keys()))
     sel_cat = ec3.selectbox("ESG Category", ["All", "Environmental", "Social", "Governance", "General ESG"])
 
-    views = ev_svc.list_evidence_views(document_id=doc_options[sel_doc], category=sel_cat, limit=2000)
+    views = ev_svc.list_evidence_views(
+        document_id=doc_options[sel_doc],
+        category=sel_cat,
+        company=active_company,
+        reporting_period=active_period,
+        limit=2000,
+    )
     if ev_search.strip():
         needle = ev_search.strip().lower()
         views = [

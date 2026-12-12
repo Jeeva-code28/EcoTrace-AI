@@ -9,6 +9,8 @@ from core.config import Settings
 from core.exceptions import EcoTraceError
 from database import DatabaseManager, EcoTraceRepository
 from frontend.components.ui_helpers import paginate_items, render_kpi_card, render_page_header, status_badge_html
+from frontend.components.workspace_context import get_active_workspace, render_workspace_scope_banner
+from retrieval import RetrievalFilters
 from services.llm_service import GEMINI_PRIVACY_NOTICE
 from services.questionnaire_service import QuestionnaireService
 from verification.citation_validation import validate_answer_citations
@@ -24,6 +26,8 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
 
     q_svc = QuestionnaireService(settings, db, repo, enable_semantic=True)
     ver_svc = VerificationService(db, repo)
+    active_company, active_period = get_active_workspace()
+    render_workspace_scope_banner("Hybrid RAG retrieves evidence scoped to your active workspace by default.")
 
     with st.expander("Import Questionnaire (CSV / XLSX) or Add Manual Question", expanded=False):
         tab_import, tab_manual = st.tabs(["Import CSV / XLSX", "Manual Question Entry"])
@@ -105,11 +109,22 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             st.warning(GEMINI_PRIVACY_NOTICE)
 
         b1, b2 = st.columns([1.4, 2.6])
+        cross_entity = st.checkbox(
+            "Search Across All Indexed Entities (disable active workspace isolation)",
+            value=False,
+            disabled=active_company is None,
+        )
+        rag_filters = None
+        if active_company and not cross_entity:
+            rag_filters = RetrievalFilters(company=active_company, reporting_period=active_period)
+            b2.info(f"Retrieval scoped strictly to **{active_company}** ({active_period or 'All Periods'}).")
+
         if b1.button("Run Questionnaire Auto-Fill", type="primary", use_container_width=True):
             runner = QuestionnaireService(settings, db, repo, enable_semantic=use_semantic)
             prog = st.progress(0.0, text="Processing questionnaire batches...")
             res = runner.process_questionnaire(
                 selected_qnr_id,
+                filters=rag_filters,
                 batch_size=int(batch_size),
                 max_questions=None if max_q == 0 else int(max_q),
                 use_llm=use_llm,

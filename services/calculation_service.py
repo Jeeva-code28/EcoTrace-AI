@@ -69,9 +69,26 @@ class CalculationService:
         )
         return record
 
-    def list_calculations(self) -> list[dict[str, Any]]:
+    def list_calculations(
+        self,
+        *,
+        company: str | None = None,
+        reporting_year: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if company:
+            clauses.append("LOWER(COALESCE(company, '')) = LOWER(?)")
+            params.append(company)
+        if reporting_year:
+            clauses.append("COALESCE(reporting_year, '') = ?")
+            params.append(reporting_year)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.db.transaction() as conn:
-            rows = conn.execute("SELECT * FROM calculations ORDER BY created_at DESC;").fetchall()
+            rows = conn.execute(
+                f"SELECT * FROM calculations {where} ORDER BY created_at DESC;",
+                params,
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def list_factors(self) -> list[dict[str, Any]]:

@@ -8,6 +8,7 @@ import streamlit as st
 from core.config import Settings
 from database import DatabaseManager, EcoTraceRepository
 from frontend.components.ui_helpers import paginate_items, render_page_header
+from frontend.components.workspace_context import get_active_workspace, render_workspace_scope_banner
 from services.evidence_service import EvidenceService
 from services.questionnaire_service import QuestionnaireService
 from services.report_service import ReportService
@@ -25,6 +26,8 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     wf_svc = WorkflowService(settings, db, repo)
     q_svc = QuestionnaireService(settings, db, repo, enable_semantic=False)
     ev_svc = EvidenceService(repo)
+    active_company, active_period = get_active_workspace()
+    render_workspace_scope_banner("Reports export strictly from the chosen entity/period and save cleanly under reports/<entity>/<period>/.")
 
     with db.transaction() as conn:
         qnrs = [dict(r) for r in conn.execute("SELECT questionnaire_id, name FROM questionnaires ORDER BY created_at DESC;").fetchall()]
@@ -34,8 +37,8 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     with st.container(border=True):
         st.subheader("Generate & Export Verifiable ESG Reports")
         rc1, rc2, rc3 = st.columns(3)
-        company = rc1.text_input("Entity Name", value="Infosys (Public Demo)")
-        period = rc2.text_input("Reporting Period", value="FY 2022-23")
+        company = rc1.text_input("Entity Name (blank = all)", value=active_company or "", placeholder="e.g., Infosys (Public Demo)")
+        period = rc2.text_input("Reporting Period (blank = all)", value=active_period or "", placeholder="e.g., FY 2022-23")
         qnr_choice = rc3.selectbox("Include Questionnaire", list(qnr_map.keys()))
 
         b1, b2 = st.columns([1.4, 2.6])
@@ -45,11 +48,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 reporting_period=period.strip() or None,
                 questionnaire_id=qnr_map[qnr_choice],
             )
-            xlsx_bytes = rep_svc.export_esg_excel_bytes(
-                company=company.strip() or None,
-                reporting_period=period.strip() or None,
-                questionnaire_id=qnr_map[qnr_choice],
-            )
+            xlsx_bytes = files.xlsx_path.read_bytes() if files.xlsx_path and files.xlsx_path.exists() else b""
             st.session_state["last_report_files"] = {
                 "report_id": files.report_id,
                 "md": files.markdown_path.read_text(encoding="utf-8"),
@@ -137,13 +136,15 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             st.info("No questionnaires loaded yet.")
 
     with tab_hist:
-        rep_hist = rep_svc.list_generated_reports()
+        rep_hist = rep_svc.list_generated_reports(company=active_company)
         if rep_hist:
             st.dataframe(
                 [
                     {
                         "Version": h["version"],
                         "Report ID": h["report_id"],
+                        "Entity": h["company"],
+                        "Period": h["reporting_period"],
                         "Generated At": h["generated_at"],
                         "Actor": h["actor"],
                         "Summary": h["summary"],

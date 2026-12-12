@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,7 +13,7 @@ from typing import Any
 import openpyxl
 
 from core.config import Settings
-from core.security import escape_html, sanitize_csv_cell
+from core.security import escape_html, safe_resolve_path, sanitize_csv_cell
 from database import DatabaseManager, EcoTraceRepository, new_id
 from database.models import AuditEventRecord
 from services.questionnaire_service import QuestionnaireService
@@ -36,6 +37,13 @@ class ReportService:
         self.db = db
         self.repo = repo
 
+    def _report_folder(self, company: str | None, reporting_period: str | None) -> Path:
+        comp_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", (company or "").strip()).strip("_").lower() or "_all_entities"
+        per_slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", (reporting_period or "").strip()).strip("_").lower() or "_all_periods"
+        target_dir = safe_resolve_path(self.settings.reports_dir, f"{comp_slug}/{per_slug}")
+        target_dir.mkdir(parents=True, exist_ok=True)
+        return target_dir
+
     def generate_esg_report(
         self,
         *,
@@ -45,9 +53,10 @@ class ReportService:
         workflow_run_id: str | None = None,
     ) -> GeneratedReportFiles:
         self.settings.ensure_runtime_directories()
+        report_dir = self._report_folder(company, reporting_period)
         report_id = new_id("rep")
         now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-        counts = self.repo.get_dashboard_counts()
+        counts = self.repo.get_dashboard_counts(company=company, reporting_period=reporting_period)
 
         with self.db.transaction() as conn:
             if workflow_run_id:
@@ -98,7 +107,17 @@ class ReportService:
                 ]
             conflicts = [
                 dict(r)
-                for r in conn.execute("SELECT * FROM conflicts ORDER BY created_at DESC LIMIT 50;").fetchall()
+                for r in conn.execute(
+                    """
+                    SELECT c.*
+                    FROM conflicts c
+                    LEFT JOIN evidence e ON e.evidence_id = c.evidence_a_id
+                    WHERE (? IS NULL OR LOWER(COALESCE(e.company, '')) = LOWER(?))
+                    ORDER BY c.created_at DESC
+                    LIMIT 50;
+                    """,
+                    (company, company),
+                ).fetchall()
             ]
             approvals = [
                 dict(r)
@@ -111,7 +130,7 @@ class ReportService:
             q_svc = QuestionnaireService(self.settings, self.db, self.repo, enable_semantic=False)
             qnr_rows = q_svc.get_questionnaire_answers(questionnaire_id)
             csv_text = q_svc.export_answers_csv(questionnaire_id)
-            csv_path = self.settings.reports_dir / f"{report_id}_questionnaire.csv"
+            csv_path = report_dir / f"{report_id}_questionnaire.csv"
             csv_path.write_text(csv_text, encoding="utf-8")
 
         md_lines = [
@@ -184,7 +203,7 @@ class ReportService:
             md_lines.append("_No human approvals recorded yet._")
 
         md_content = "\n".join(md_lines)
-        md_path = self.settings.reports_dir / f"{report_id}_esg_report.md"
+        md_path = report_dir / f"{report_id}_esg_report.md"
         md_path.write_text(md_content, encoding="utf-8")
 
         html_body = "\n".join(
@@ -215,7 +234,7 @@ class ReportService:
                 "</table></body></html>",
             ]
         )
-        html_path = self.settings.reports_dir / f"{report_id}_esg_report.html"
+        html_path = report_dir / f"{report_id}_esg_report.html"
         html_path.write_text(html_body, encoding="utf-8")
 
         xlsx_bytes = self.export_esg_excel_bytes(
@@ -223,7 +242,7 @@ class ReportService:
             reporting_period=reporting_period,
             questionnaire_id=questionnaire_id,
         )
-        xlsx_path = self.settings.reports_dir / f"{report_id}_esg_audit.xlsx"
+        xlsx_path = report_dir / f"{report_id}_esg_audit.xlsx"
         xlsx_path.write_bytes(xlsx_bytes)
 
         self.repo.log_audit_event(
@@ -236,6 +255,8 @@ class ReportService:
                 entity_id=report_id,
                 summary=f"Generated Markdown/HTML/XLSX ESG report '{md_path.name}'.",
                 payload={
+                    "company": company,
+                    "reporting_period": reporting_period,
                     "markdown_path": str(md_path),
                     "html_path": str(html_path),
                     "csv_path": str(csv_path) if csv_path else None,
@@ -260,7 +281,7 @@ class ReportService:
         questionnaire_id: str | None = None,
     ) -> bytes:
         """Build a multi-sheet auditable Excel (.xlsx) ESG workbook from SQLite records."""
-        counts = self.repo.get_dashboard_counts()
+        counts = self.repo.get_dashboard_counts(company=company, reporting_period=reporting_period)
         wb = openpyxl.Workbook()
 
         ws_sum = wb.active
@@ -272,7 +293,13 @@ class ReportService:
             ws_sum.append([k, v])
 
         with self.db.transaction() as conn:
-            calcs = [dict(r) for r in conn.execute("SELECT * FROM calculations ORDER BY created_at DESC;").fetchall()]
+            calcs = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM calculations WHERE (? IS NULL OR LOWER(COALESCE(company, '')) = LOWER(?)) ORDER BY created_at DESC;",
+                    (company, company),
+                ).fetchall()
+            ]
             comps = [
                 dict(r)
                 for r in conn.execute(
@@ -280,11 +307,25 @@ class ReportService:
                     SELECT cr.*, r.rule_code, r.title, r.framework
                     FROM compliance_results cr
                     JOIN compliance_rules r ON r.rule_id = cr.rule_id
+                    WHERE (? IS NULL OR LOWER(COALESCE(cr.company, '')) = LOWER(?))
                     ORDER BY r.rule_code ASC;
-                    """
+                    """,
+                    (company, company),
                 ).fetchall()
             ]
-            confs = [dict(r) for r in conn.execute("SELECT * FROM conflicts ORDER BY created_at DESC;").fetchall()]
+            confs = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT c.*
+                    FROM conflicts c
+                    LEFT JOIN evidence e ON e.evidence_id = c.evidence_a_id
+                    WHERE (? IS NULL OR LOWER(COALESCE(e.company, '')) = LOWER(?))
+                    ORDER BY c.created_at DESC;
+                    """,
+                    (company, company),
+                ).fetchall()
+            ]
 
         ws_calc = wb.create_sheet("GHG_Calculations")
         ws_calc.append(["ID", "Scope", "Methodology", "Activity", "Converted", "Factor", "Output_tCO2e", "Status", "Factor_Source"])
@@ -354,7 +395,7 @@ class ReportService:
         wb.close()
         return buf.getvalue()
 
-    def list_generated_reports(self, limit: int = 25) -> list[dict[str, Any]]:
+    def list_generated_reports(self, limit: int = 25, *, company: str | None = None) -> list[dict[str, Any]]:
         """Return versioned report generation history from audit_events."""
         with self.db.transaction() as conn:
             rows = conn.execute(
@@ -365,21 +406,32 @@ class ReportService:
                 ORDER BY created_at DESC
                 LIMIT ?;
                 """,
-                (limit,),
+                (limit * 3 if company else limit,),
             ).fetchall()
-        history: list[dict[str, Any]] = []
-        for idx, r in enumerate(rows, start=1):
+        filtered_rows = []
+        for r in rows:
             payload = json.loads(r["payload_json"] or "{}")
+            if company and (payload.get("company") or "").strip().lower() != company.strip().lower():
+                continue
+            filtered_rows.append((r, payload))
+            if len(filtered_rows) >= limit:
+                break
+
+        history: list[dict[str, Any]] = []
+        for idx, (r, payload) in enumerate(filtered_rows, start=1):
             history.append(
                 {
-                    "version": f"v{len(rows) - idx + 1}",
+                    "version": f"v{len(filtered_rows) - idx + 1}",
                     "report_id": r["entity_id"],
+                    "company": payload.get("company") or "All Entities",
+                    "reporting_period": payload.get("reporting_period") or "All Periods",
                     "generated_at": r["created_at"],
                     "actor": r["actor"],
                     "summary": r["summary"],
                     "markdown_path": payload.get("markdown_path"),
                     "html_path": payload.get("html_path"),
                     "csv_path": payload.get("csv_path"),
+                    "xlsx_path": payload.get("xlsx_path"),
                 }
             )
         return history

@@ -92,9 +92,26 @@ class EcoTraceRepository:
             ).fetchone()
         return dict(row) if row else None
 
-    def list_documents(self) -> list[dict[str, Any]]:
+    def list_documents(
+        self,
+        *,
+        company: str | None = None,
+        reporting_period: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if company:
+            clauses.append("LOWER(COALESCE(company, '')) = LOWER(?)")
+            params.append(company)
+        if reporting_period:
+            clauses.append("(COALESCE(reporting_period, '') = ? OR COALESCE(reporting_year, '') = ?)")
+            params.extend([reporting_period, reporting_period])
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         with self.db.transaction() as conn:
-            rows = conn.execute("SELECT * FROM documents ORDER BY created_at DESC;").fetchall()
+            rows = conn.execute(
+                f"SELECT * FROM documents {where} ORDER BY created_at DESC;",
+                params,
+            ).fetchall()
         return [dict(r) for r in rows]
 
     def update_document_status(
@@ -167,17 +184,32 @@ class EcoTraceRepository:
             ).fetchone()
         return dict(row) if row else None
 
-    def list_evidence(self, document_id: str | None = None, limit: int = 500) -> list[dict[str, Any]]:
+    def list_evidence(
+        self,
+        document_id: str | None = None,
+        limit: int = 500,
+        *,
+        company: str | None = None,
+        reporting_period: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if document_id:
+            clauses.append("document_id = ?")
+            params.append(document_id)
+        if company:
+            clauses.append("LOWER(COALESCE(company, '')) = LOWER(?)")
+            params.append(company)
+        if reporting_period:
+            clauses.append("(COALESCE(reporting_period, '') = ? OR COALESCE(reporting_year, '') = ?)")
+            params.extend([reporting_period, reporting_period])
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        params.append(limit)
         with self.db.transaction() as conn:
-            if document_id:
-                rows = conn.execute(
-                    "SELECT * FROM evidence WHERE document_id = ? ORDER BY created_at DESC LIMIT ?;",
-                    (document_id, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM evidence ORDER BY created_at DESC LIMIT ?;", (limit,)
-                ).fetchall()
+            rows = conn.execute(
+                f"SELECT * FROM evidence {where} ORDER BY created_at DESC LIMIT ?;",
+                params,
+            ).fetchall()
         return [dict(r) for r in rows]
 
     # --- Questionnaires, Questions & Answers ---
@@ -531,20 +563,176 @@ class EcoTraceRepository:
                 ),
             )
 
-    def get_dashboard_counts(self) -> dict[str, int]:
-        """Compute live overview counts strictly from SQLite tables."""
-        queries = {
-            "documents": "SELECT COUNT(*) FROM documents;",
-            "evidence": "SELECT COUNT(*) FROM evidence;",
-            "questionnaires": "SELECT COUNT(*) FROM questionnaires;",
-            "questions": "SELECT COUNT(*) FROM questions;",
-            "answers": "SELECT COUNT(*) FROM answers;",
-            "workflow_runs": "SELECT COUNT(*) FROM workflow_runs;",
-            "open_conflicts": "SELECT COUNT(*) FROM conflicts WHERE status = 'OPEN';",
-            "calculations": "SELECT COUNT(*) FROM calculations;",
-        }
-        counts: dict[str, int] = {}
+    def list_workspace_entities(self) -> list[dict[str, str]]:
+        """List distinct entity/period workspaces currently stored in SQLite."""
         with self.db.transaction() as conn:
-            for key, sql in queries.items():
-                counts[key] = int(conn.execute(sql).fetchone()[0])
-        return counts
+            rows = conn.execute(
+                """
+                SELECT DISTINCT
+                    TRIM(company) AS company,
+                    TRIM(COALESCE(NULLIF(reporting_period, ''), NULLIF(reporting_year, ''), '')) AS period
+                FROM (
+                    SELECT company, reporting_period, reporting_year FROM documents WHERE COALESCE(TRIM(company), '') != ''
+                    UNION
+                    SELECT company, NULL AS reporting_period, reporting_year FROM calculations WHERE COALESCE(TRIM(company), '') != ''
+                    UNION
+                    SELECT company, NULL AS reporting_period, reporting_year FROM compliance_results WHERE COALESCE(TRIM(company), '') != ''
+                )
+                ORDER BY LOWER(company) ASC, period DESC;
+                """
+            ).fetchall()
+        return [{"company": r["company"], "period": r["period"]} for r in rows]
+
+    def get_dashboard_counts(
+        self,
+        *,
+        company: str | None = None,
+        reporting_period: str | None = None,
+    ) -> dict[str, int]:
+        """Compute live overview counts strictly from SQLite tables (optionally workspace-scoped)."""
+        with self.db.transaction() as conn:
+            if not company and not reporting_period:
+                queries = {
+                    "documents": "SELECT COUNT(*) FROM documents;",
+                    "evidence": "SELECT COUNT(*) FROM evidence;",
+                    "questionnaires": "SELECT COUNT(*) FROM questionnaires;",
+                    "questions": "SELECT COUNT(*) FROM questions;",
+                    "answers": "SELECT COUNT(*) FROM answers;",
+                    "workflow_runs": "SELECT COUNT(*) FROM workflow_runs;",
+                    "open_conflicts": "SELECT COUNT(*) FROM conflicts WHERE status = 'OPEN';",
+                    "calculations": "SELECT COUNT(*) FROM calculations;",
+                }
+                return {key: int(conn.execute(sql).fetchone()[0]) for key, sql in queries.items()}
+
+            doc_clauses: list[str] = []
+            doc_params: list[Any] = []
+            ev_conf_clauses: list[str] = []
+            calc_clauses: list[str] = []
+            calc_params: list[Any] = []
+            if company:
+                doc_clauses.append("LOWER(COALESCE(company, '')) = LOWER(?)")
+                doc_params.append(company)
+                ev_conf_clauses.append("LOWER(COALESCE(e.company, '')) = LOWER(?)")
+                calc_clauses.append("LOWER(COALESCE(company, '')) = LOWER(?)")
+                calc_params.append(company)
+            if reporting_period:
+                doc_clauses.append("(COALESCE(reporting_period, '') = ? OR COALESCE(reporting_year, '') = ?)")
+                doc_params.extend([reporting_period, reporting_period])
+                ev_conf_clauses.append("(COALESCE(e.reporting_period, '') = ? OR COALESCE(e.reporting_year, '') = ?)")
+                calc_clauses.append("COALESCE(reporting_year, '') = ?")
+                calc_params.append(reporting_period)
+
+            doc_where = f"WHERE {' AND '.join(doc_clauses)}" if doc_clauses else ""
+            calc_where = f"WHERE {' AND '.join(calc_clauses)}" if calc_clauses else ""
+            ev_conf_where = f"AND {' AND '.join(ev_conf_clauses)}" if ev_conf_clauses else ""
+
+            return {
+                "documents": int(conn.execute(f"SELECT COUNT(*) FROM documents {doc_where};", doc_params).fetchone()[0]),
+                "evidence": int(conn.execute(f"SELECT COUNT(*) FROM evidence {doc_where};", doc_params).fetchone()[0]),
+                "questionnaires": int(conn.execute("SELECT COUNT(*) FROM questionnaires;").fetchone()[0]),
+                "questions": int(conn.execute("SELECT COUNT(*) FROM questions;").fetchone()[0]),
+                "answers": int(conn.execute("SELECT COUNT(*) FROM answers;").fetchone()[0]),
+                "workflow_runs": int(
+                    conn.execute(
+                        "SELECT COUNT(*) FROM workflow_runs WHERE (? IS NULL OR LOWER(COALESCE(company, '')) = LOWER(?));",
+                        (company, company),
+                    ).fetchone()[0]
+                ),
+                "open_conflicts": int(
+                    conn.execute(
+                        f"SELECT COUNT(*) FROM conflicts c JOIN evidence e ON e.evidence_id = c.evidence_a_id WHERE c.status = 'OPEN' {ev_conf_where};",
+                        doc_params,
+                    ).fetchone()[0]
+                ),
+                "calculations": int(conn.execute(f"SELECT COUNT(*) FROM calculations {calc_where};", calc_params).fetchone()[0]),
+            }
+
+    def delete_company_workspace(self, company: str, reporting_period: str | None = None) -> dict[str, Any]:
+        """Delete operational records strictly for the specified company/period workspace."""
+        removed_paths: list[str] = []
+        deleted_docs = 0
+        deleted_calcs = 0
+        deleted_comp = 0
+        with self.db.transaction() as conn:
+            doc_params: list[Any] = [company]
+            period_sql = ""
+            if reporting_period:
+                period_sql = " AND (COALESCE(reporting_period, '') = ? OR COALESCE(reporting_year, '') = ?)"
+                doc_params.extend([reporting_period, reporting_period])
+
+            doc_rows = conn.execute(
+                f"SELECT document_id, file_path FROM documents WHERE LOWER(COALESCE(company, '')) = LOWER(?){period_sql};",
+                doc_params,
+            ).fetchall()
+            removed_paths = [str(r["file_path"]) for r in doc_rows if r["file_path"]]
+
+            cur_d = conn.execute(
+                f"DELETE FROM documents WHERE LOWER(COALESCE(company, '')) = LOWER(?){period_sql};",
+                doc_params,
+            )
+            deleted_docs = int(cur_d.rowcount or 0)
+
+            calc_params: list[Any] = [company]
+            calc_period_sql = ""
+            if reporting_period:
+                calc_period_sql = " AND COALESCE(reporting_year, '') = ?"
+                calc_params.append(reporting_period)
+            deleted_calcs = int(
+                conn.execute(
+                    f"DELETE FROM calculations WHERE LOWER(COALESCE(company, '')) = LOWER(?){calc_period_sql};",
+                    calc_params,
+                ).rowcount
+                or 0
+            )
+            deleted_comp = int(
+                conn.execute(
+                    f"DELETE FROM compliance_results WHERE LOWER(COALESCE(company, '')) = LOWER(?){calc_period_sql};",
+                    calc_params,
+                ).rowcount
+                or 0
+            )
+
+        self.log_audit_event(
+            AuditEventRecord(
+                event_id=new_id("evt"),
+                event_type="WORKSPACE_CLEARED",
+                actor="workspace_manager",
+                entity_type="workspace",
+                entity_id=company,
+                summary=f"Cleared workspace '{company}' ({reporting_period or 'All Periods'}): {deleted_docs} docs, {deleted_calcs} calcs, {deleted_comp} compliance rows.",
+            )
+        )
+        return {
+            "deleted_documents": deleted_docs,
+            "deleted_calculations": deleted_calcs,
+            "deleted_compliance_results": deleted_comp,
+            "removed_file_paths": removed_paths,
+        }
+
+    def reset_operational_workspace(self) -> dict[str, Any]:
+        """Clear all user documents, questionnaires, answers, calculations, workflows, and logs while keeping seed tables."""
+        tables_to_clear = (
+            "approvals",
+            "conflicts",
+            "compliance_results",
+            "calculations",
+            "answers",
+            "questions",
+            "questionnaires",
+            "agent_runs",
+            "workflow_runs",
+            "evidence",
+            "documents",
+            "audit_events",
+        )
+        counts: dict[str, int] = {}
+        file_paths: list[str] = []
+        with self.db.transaction() as conn:
+            file_paths = [
+                str(r["file_path"])
+                for r in conn.execute("SELECT file_path FROM documents;").fetchall()
+                if r["file_path"]
+            ]
+            for tbl in tables_to_clear:
+                counts[tbl] = int(conn.execute(f"DELETE FROM {tbl};").rowcount or 0)
+        return {"cleared_rows": counts, "removed_file_paths": file_paths}
