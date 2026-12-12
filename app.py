@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import importlib
+import sys
 import streamlit as st
 
 from core.config import Settings, get_settings
@@ -29,6 +31,77 @@ PAGES = {
     "⚖️  Compliance & Conflicts": page_6_compliance_conflicts.render_page,
     "📑  Audit & Reporting": page_7_audit_reporting.render_page,
 }
+
+
+def _sync_hot_reloaded_modules() -> None:
+    """Reload updated internal modules if Streamlit Cloud hot-reloads app.py over stale submodules."""
+    global Settings, get_settings, DatabaseManager, EcoTraceRepository, render_sidebar_workspace, PAGES
+    if (
+        hasattr(EcoTraceRepository, "list_workspace_entities")
+        and hasattr(EcoTraceRepository, "delete_company_workspace")
+        and hasattr(Settings, "reports_dir_path")
+    ):
+        return
+
+    reload_order = (
+        "core.config",
+        "database.repositories",
+        "database",
+        "compliance.engine",
+        "compliance",
+        "verification.conflict_detection",
+        "verification.evidence_verification",
+        "verification",
+        "services.evidence_service",
+        "services.calculation_service",
+        "services.benchmark_service",
+        "services.report_service",
+        "frontend.components.workspace_context",
+        "frontend.pages.page_1_executive_dashboard",
+        "frontend.pages.page_2_document_intelligence",
+        "frontend.pages.page_3_questionnaire_intelligence",
+        "frontend.pages.page_4_agent_monitoring",
+        "frontend.pages.page_5_calculation_centre",
+        "frontend.pages.page_6_compliance_conflicts",
+        "frontend.pages.page_7_audit_reporting",
+        "frontend.pages",
+    )
+    for mod_name in reload_order:
+        mod = sys.modules.get(mod_name)
+        if mod is not None:
+            importlib.reload(mod)
+
+    from core.config import Settings as _Settings, get_settings as _get_settings
+    from database import DatabaseManager as _DatabaseManager, EcoTraceRepository as _EcoTraceRepository
+    from frontend.components.workspace_context import render_sidebar_workspace as _render_sidebar_workspace
+    from frontend.pages import (
+        page_1_executive_dashboard as _p1,
+        page_2_document_intelligence as _p2,
+        page_3_questionnaire_intelligence as _p3,
+        page_4_agent_monitoring as _p4,
+        page_5_calculation_centre as _p5,
+        page_6_compliance_conflicts as _p6,
+        page_7_audit_reporting as _p7,
+    )
+
+    Settings = _Settings
+    get_settings = _get_settings
+    DatabaseManager = _DatabaseManager
+    EcoTraceRepository = _EcoTraceRepository
+    render_sidebar_workspace = _render_sidebar_workspace
+    PAGES = {
+        "📊  Executive Dashboard": _p1.render_page,
+        "📄  Document Intelligence": _p2.render_page,
+        "📋  Questionnaire Intelligence": _p3.render_page,
+        "🤖  Agent Monitoring": _p4.render_page,
+        "🧮  ESG Calculation Centre": _p5.render_page,
+        "⚖️  Compliance & Conflicts": _p6.render_page,
+        "📑  Audit & Reporting": _p7.render_page,
+    }
+    get_settings.cache_clear()
+
+
+_sync_hot_reloaded_modules()
 
 
 def initialize_application(

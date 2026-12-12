@@ -74,9 +74,28 @@ def render_workspace_scope_banner(extra_note: str | None = None) -> None:
     )
 
 
+def _list_workspaces_safe(repo: EcoTraceRepository) -> list[dict[str, str]]:
+    """Fetch distinct workspaces via repo or direct SQLite fallback if submodules are mid-reload."""
+    fn = getattr(repo, "list_workspace_entities", None)
+    if callable(fn):
+        return fn()
+    with repo.db.transaction() as conn:
+        rows = conn.execute(
+            """
+            SELECT DISTINCT
+                TRIM(company) AS company,
+                TRIM(COALESCE(NULLIF(reporting_period, ''), NULLIF(reporting_year, ''), '')) AS period
+            FROM documents
+            WHERE COALESCE(TRIM(company), '') != ''
+            ORDER BY LOWER(company) ASC, period DESC;
+            """
+        ).fetchall()
+    return [{"company": r["company"], "period": r["period"]} for r in rows]
+
+
 def render_sidebar_workspace(settings: Settings, repo: EcoTraceRepository) -> tuple[str | None, str | None]:
     """Render sidebar workspace selector and safe reset controls."""
-    workspaces = repo.list_workspace_entities()
+    workspaces = _list_workspaces_safe(repo)
     companies: list[str] = []
     for ws in workspaces:
         c = ws.get("company") or ""
