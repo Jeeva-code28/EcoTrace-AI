@@ -64,11 +64,13 @@ def test_secret_redaction_and_logging_filter(caplog: pytest.LogCaptureFixture) -
 
 
 def test_security_upload_and_path_traversal(tmp_path) -> None:
-    assert validate_upload("../report.pdf", 1024, max_upload_mb=20) == "report.pdf"
+    default_cfg = Settings(_env_file=None)
+    assert default_cfg.max_upload_mb == 50
+    assert validate_upload("../report.pdf", 30 * 1024 * 1024, max_upload_mb=50) == "report.pdf"
     with pytest.raises(SecurityError):
-        validate_upload("script.exe", 512, max_upload_mb=20)
+        validate_upload("script.exe", 512, max_upload_mb=50)
     with pytest.raises(SecurityError):
-        validate_upload("huge.pdf", 25 * 1024 * 1024, max_upload_mb=20)
+        validate_upload("huge.pdf", 55 * 1024 * 1024, max_upload_mb=50)
     with pytest.raises(SecurityError):
         safe_resolve_path(tmp_path, "../../etc/passwd")
     assert sanitize_csv_cell("=CMD|'/C calc'!A0") == "'=CMD|'/C calc'!A0"

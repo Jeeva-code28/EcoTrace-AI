@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     gemini_model: str = Field(default="gemini-3.8-flash", alias="GEMINI_MODEL")
     enable_llm: bool = Field(default=True, alias="ENABLE_LLM")
     database_path: str = Field(default="data/ecotrace.db", alias="DATABASE_PATH")
-    max_upload_mb: int = Field(default=20, alias="MAX_UPLOAD_MB")
+    max_upload_mb: int = Field(default=50, alias="MAX_UPLOAD_MB")
     max_workflow_questions: int = Field(default=500, alias="MAX_WORKFLOW_QUESTIONS")
     embedding_model: str = Field(default="BAAI/bge-small-en-v1.5", alias="EMBEDDING_MODEL")
     enable_web_search: bool = Field(default=False, alias="ENABLE_WEB_SEARCH")

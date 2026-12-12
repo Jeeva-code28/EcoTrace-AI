@@ -61,7 +61,7 @@ def safe_resolve_path(base_dir: Path, target: str | Path) -> Path:
 def validate_upload(
     filename: str,
     size_bytes: int,
-    max_upload_mb: int = 20,
+    max_upload_mb: int = 50,
     allowed_extensions: frozenset[str] = ALLOWED_UPLOAD_EXTENSIONS,
 ) -> str:
     """Validate upload filename extension and byte size; return sanitized filename."""
