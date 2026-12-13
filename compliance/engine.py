@@ -56,16 +56,15 @@ class ComplianceEngine:
         if not rules:
             return []
 
-        all_evidence = self.repo.list_evidence(limit=5000)
-        if ctx.company:
-            all_evidence = [
-                e for e in all_evidence
-                if not e.get("company") or str(e["company"]).lower() == ctx.company.lower()
-            ]
+        all_evidence = self.repo.list_evidence(limit=5000, company=ctx.company)
         if ctx.reporting_year:
+            yr_target = str(ctx.reporting_year).strip().lower()
             all_evidence = [
                 e for e in all_evidence
-                if not e.get("reporting_year") or str(e["reporting_year"]) == str(ctx.reporting_year)
+                if yr_target in {
+                    str(e.get("reporting_year") or "").strip().lower(),
+                    str(e.get("reporting_period") or "").strip().lower(),
+                }
             ]
 
         with self.db.transaction() as conn:

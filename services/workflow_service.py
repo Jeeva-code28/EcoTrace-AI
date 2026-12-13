@@ -107,19 +107,42 @@ class WorkflowService:
         )
         return out
 
-    def list_workflows(self, limit: int = 25) -> list[dict[str, Any]]:
+    def list_workflows(self, limit: int = 25, *, company: str | None = None) -> list[dict[str, Any]]:
         with self.db.transaction() as conn:
-            rows = conn.execute(
-                "SELECT * FROM workflow_runs ORDER BY created_at DESC LIMIT ?;", (limit,)
-            ).fetchall()
+            if company:
+                rows = conn.execute(
+                    "SELECT * FROM workflow_runs WHERE LOWER(COALESCE(company, '')) = LOWER(?) ORDER BY created_at DESC LIMIT ?;",
+                    (company, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM workflow_runs ORDER BY created_at DESC LIMIT ?;", (limit,)
+                ).fetchall()
         return [dict(r) for r in rows]
 
-    def get_agent_runs(self, workflow_run_id: str | None = None) -> list[dict[str, Any]]:
+    def get_agent_runs(
+        self,
+        workflow_run_id: str | None = None,
+        *,
+        company: str | None = None,
+    ) -> list[dict[str, Any]]:
         with self.db.transaction() as conn:
             if workflow_run_id:
                 rows = conn.execute(
                     "SELECT * FROM agent_runs WHERE workflow_run_id = ? ORDER BY created_at ASC, rowid ASC;",
                     (workflow_run_id,),
+                ).fetchall()
+            elif company:
+                rows = conn.execute(
+                    """
+                    SELECT ar.*
+                    FROM agent_runs ar
+                    JOIN workflow_runs wf ON wf.workflow_run_id = ar.workflow_run_id
+                    WHERE LOWER(COALESCE(wf.company, '')) = LOWER(?)
+                    ORDER BY ar.created_at DESC
+                    LIMIT 200;
+                    """,
+                    (company,),
                 ).fetchall()
             else:
                 rows = conn.execute(
@@ -132,7 +155,13 @@ class WorkflowService:
             rows = conn.execute("SELECT * FROM agent_registry ORDER BY rowid ASC;").fetchall()
         return [dict(r) for r in rows]
 
-    def list_audit_events(self, workflow_run_id: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    def list_audit_events(
+        self,
+        workflow_run_id: str | None = None,
+        limit: int = 200,
+        *,
+        company: str | None = None,
+    ) -> list[dict[str, Any]]:
         with self.db.transaction() as conn:
             if workflow_run_id:
                 rows = conn.execute(
@@ -141,6 +170,45 @@ class WorkflowService:
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM audit_events ORDER BY created_at DESC LIMIT ?;", (limit,)
+                    "SELECT * FROM audit_events ORDER BY created_at DESC LIMIT ?;",
+                    (limit * 4 if company else limit,),
                 ).fetchall()
+                if company:
+                    c_low = company.strip().lower()
+                    wf_ids = {
+                        r["workflow_run_id"]
+                        for r in conn.execute(
+                            "SELECT workflow_run_id FROM workflow_runs WHERE LOWER(COALESCE(company, '')) = ?;",
+                            (c_low,),
+                        ).fetchall()
+                    }
+                    doc_ids = {
+                        r["document_id"]
+                        for r in conn.execute(
+                            "SELECT document_id FROM documents WHERE LOWER(COALESCE(company, '')) = ?;",
+                            (c_low,),
+                        ).fetchall()
+                    }
+                    q_ids = {q["questionnaire_id"] for q in self.repo.list_questionnaires(company=company)}
+                    calc_ids = {
+                        r["calculation_id"]
+                        for r in conn.execute(
+                            "SELECT calculation_id FROM calculations WHERE LOWER(COALESCE(company, '')) = ?;",
+                            (c_low,),
+                        ).fetchall()
+                    }
+                    filtered = []
+                    for r in rows:
+                        d = dict(r)
+                        eid = d.get("entity_id") or ""
+                        etype = d.get("entity_type") or ""
+                        if (
+                            d.get("workflow_run_id") in wf_ids
+                            or eid in doc_ids
+                            or eid in q_ids
+                            or eid in calc_ids
+                            or (etype == "workspace" and eid.lower() == c_low)
+                        ):
+                            filtered.append(d)
+                    return filtered[:limit]
         return [dict(r) for r in rows]

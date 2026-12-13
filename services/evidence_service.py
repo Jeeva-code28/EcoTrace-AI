@@ -34,6 +34,8 @@ class EvidenceView:
     source_url: str | None
     document_hash: str
     is_duplicate: bool
+    facility: str | None = None
+    organisational_boundary: str | None = None
 
 
 def format_source_reference(row: dict[str, Any]) -> str:
@@ -99,6 +101,8 @@ class EvidenceService:
             company=row.get("company"),
             reporting_year=row.get("reporting_year"),
             reporting_period=row.get("reporting_period"),
+            facility=row.get("facility"),
+            organisational_boundary=row.get("organisational_boundary"),
             extraction_method=row["extraction_method"],
             extraction_confidence=float(row.get("extraction_confidence") or 0.0),
             source_type=row.get("source_type") or "primary",

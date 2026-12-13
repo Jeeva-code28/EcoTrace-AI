@@ -51,6 +51,8 @@ class ReportService:
         reporting_period: str | None = None,
         questionnaire_id: str | None = None,
         workflow_run_id: str | None = None,
+        framework: str = "BRSR",
+        approval_scope: str = "ALL",
     ) -> GeneratedReportFiles:
         self.settings.ensure_runtime_directories()
         report_dir = self._report_folder(company, reporting_period)
@@ -119,19 +121,31 @@ class ReportService:
                     (company, company),
                 ).fetchall()
             ]
-            approvals = [
-                dict(r)
-                for r in conn.execute("SELECT * FROM approvals ORDER BY created_at DESC LIMIT 50;").fetchall()
-            ]
+            approvals = self.repo.list_approvals(
+                company=company,
+                questionnaire_id=questionnaire_id,
+                limit=50,
+            )
 
         csv_path: Path | None = None
         qnr_rows: list[dict[str, Any]] = []
         if questionnaire_id:
             q_svc = QuestionnaireService(self.settings, self.db, self.repo, enable_semantic=False)
-            qnr_rows = q_svc.get_questionnaire_answers(questionnaire_id)
+            raw_qnr_rows = q_svc.get_questionnaire_answers(questionnaire_id)
+            if approval_scope == "VERIFIED_ONLY":
+                qnr_rows = [r for r in raw_qnr_rows if r.get("answer_status") == "VERIFIED"]
+            else:
+                qnr_rows = raw_qnr_rows
             csv_text = q_svc.export_answers_csv(questionnaire_id)
             csv_path = report_dir / f"{report_id}_questionnaire.csv"
             csv_path.write_text(csv_text, encoding="utf-8")
+
+        ev_rows = self.repo.list_evidence(limit=2000, company=company, reporting_period=reporting_period)
+        pillar_counts = {"Environmental": 0, "Social": 0, "Governance": 0, "General ESG": 0}
+        for e in ev_rows:
+            cat = e.get("metric_category") or "General ESG"
+            pillar_counts[cat] = pillar_counts.get(cat, 0) + 1
+        missing_disclosures = [r for r in comp_rows if r["classification"] in {"MISSING_DISCLOSURE", "POTENTIAL_NON_COMPLIANCE"}]
 
         md_lines = [
             "# EcoTrace AI — Verifiable ESG Intelligence Report",
@@ -140,11 +154,13 @@ class ReportService:
             f"- **Generated:** {now_utc}",
             f"- **Company:** {company or 'All Indexed Entities'}",
             f"- **Reporting Period:** {reporting_period or 'All Periods'}",
+            f"- **Framework Scope:** `{framework}`",
+            f"- **Approval Filter:** `{approval_scope}`",
             f"- **Workflow Run:** `{workflow_run_id or 'Ad-hoc'}`",
             "",
-            "## 1. Platform Evidence Summary",
+            "## 1. Platform Evidence & ESG Pillar Summary",
             f"- Documents indexed: **{counts['documents']}**",
-            f"- Evidence records extracted: **{counts['evidence']}**",
+            f"- Evidence records extracted: **{counts['evidence']}** (Env: {pillar_counts['Environmental']}, Soc: {pillar_counts['Social']}, Gov: {pillar_counts['Governance']})",
             f"- Calculations logged: **{counts['calculations']}**",
             f"- Open conflicts awaiting human review: **{counts['open_conflicts']}**",
             "",
@@ -172,7 +188,14 @@ class ReportService:
         else:
             md_lines.append("_No compliance evaluations recorded yet._")
 
-        md_lines.extend(["", "## 4. Conflicts & Human Escalations"])
+        md_lines.extend(["", "## 4. Missing Disclosures & Compliance Gaps"])
+        if missing_disclosures:
+            for mr in missing_disclosures[:30]:
+                md_lines.append(f"- `{mr['rule_code']}` (**{mr['classification']}**): {mr['title']} — {mr['rationale']}")
+        else:
+            md_lines.append("_No missing disclosures flagged in evaluated rules._")
+
+        md_lines.extend(["", "## 5. Conflicts & Human Escalations"])
         if conflicts:
             for cf in conflicts[:20]:
                 md_lines.append(

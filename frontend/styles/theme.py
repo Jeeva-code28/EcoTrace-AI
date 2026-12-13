@@ -76,41 +76,106 @@ def inject_theme_css() -> None:
             font-weight: 600;
         }}
 
-        /* Typography & readable labels (fix faint labels) */
-        h1, h2, h3, h4 {{
+        /* Typography & readable labels (main canvas only, preserve sidebar contrast) */
+        [data-testid="stMain"] h1, [data-testid="stMain"] h2, [data-testid="stMain"] h3, [data-testid="stMain"] h4 {{
             color: {PALETTE["navy"]} !important;
             font-weight: 700;
             letter-spacing: -0.015em;
         }}
-        label, [data-testid="stWidgetLabel"] p, [data-testid="stWidgetLabel"] span {{
+        [data-testid="stMain"] label,
+        [data-testid="stMain"] [data-testid="stWidgetLabel"] p,
+        [data-testid="stMain"] [data-testid="stWidgetLabel"] span {{
             color: {PALETTE["text_primary"]} !important;
             font-weight: 600 !important;
             font-size: 0.85rem !important;
             opacity: 1 !important;
         }}
-        .stCaption, [data-testid="stCaptionContainer"] p {{
+        [data-testid="stMain"] .stCaption,
+        [data-testid="stMain"] [data-testid="stCaptionContainer"] p {{
             color: {PALETTE["text_secondary"]} !important;
             opacity: 1 !important;
         }}
 
-        /* Force clean white/light surfaces on ALL inputs, selects, textareas, uploaders */
-        input, textarea,
-        [data-baseweb="input"] > div,
-        [data-baseweb="base-input"] > div,
-        [data-baseweb="select"] > div,
-        [data-testid="stNumberInput"] > div,
-        [data-testid="stTextInput"] > div > div,
-        [data-testid="stTextArea"] textarea {{
+        /* Sidebar controls: crisp light text on deep navy surfaces */
+        section[data-testid="stSidebar"] label,
+        section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
+        section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] span {{
+            color: #E2E8F0 !important;
+            font-weight: 600 !important;
+            font-size: 0.84rem !important;
+            opacity: 1 !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSelectbox"] input,
+        section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="combobox"],
+        section[data-testid="stSidebar"] [data-testid="stSelectbox"] [role="combobox"] *,
+        section[data-testid="stSidebar"] [data-testid="stSelectbox"] div:has(input) * {{
+            color: {PALETTE["navy"]} !important;
+            -webkit-text-fill-color: {PALETTE["navy"]} !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSelectbox"] svg {{
+            color: {PALETTE["navy"]} !important;
+            fill: currentColor !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-testid="stWidgetLabel"],
+        section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-testid="stWidgetLabel"] * {{
+            color: #E2E8F0 !important;
+            -webkit-text-fill-color: #E2E8F0 !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stExpander"],
+        section[data-testid="stSidebar"] [data-testid="stExpander"] details {{
+            background-color: #192E52 !important;
+            border: 1px solid #35507A !important;
+            border-radius: 8px !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary,
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary:hover,
+        section[data-testid="stSidebar"] [data-baseweb="expander"] summary:focus,
+        section[data-testid="stSidebar"] details summary:hover,
+        section[data-testid="stSidebar"] details summary:focus,
+        section[data-testid="stSidebar"] details[open] > summary,
+        section[data-testid="stSidebar"] details[open] > summary:hover,
+        section[data-testid="stSidebar"] details[open] > summary:focus {{
+            background-color: #192E52 !important;
+            color: #F8FAFC !important;
+        }}
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary *,
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary svg {{
+            color: #F8FAFC !important;
+            fill: #F8FAFC !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"],
+        section[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"] {{
+            background-color: {PALETTE["navy_soft"]} !important;
+            border: 1px solid #4A6A9C !important;
+            color: #FFFFFF !important;
+        }}
+        section[data-testid="stSidebar"] button[kind="secondary"]:hover,
+        section[data-testid="stSidebar"] [data-testid="stBaseButton-secondary"]:hover {{
+            background-color: {PALETTE["forest"]} !important;
+            border-color: {PALETTE["soft_green"]} !important;
+            color: #FFFFFF !important;
+        }}
+
+        /* Force clean white/light surfaces on main-area inputs & dropdown menus */
+        [data-testid="stMain"] input,
+        [data-testid="stMain"] textarea,
+        [data-testid="stMain"] [data-baseweb="input"] > div,
+        [data-testid="stMain"] [data-baseweb="base-input"] > div,
+        [data-testid="stMain"] [data-baseweb="select"] > div,
+        [data-testid="stMain"] [data-testid="stNumberInput"] > div,
+        [data-testid="stMain"] [data-testid="stTextInput"] > div > div,
+        [data-testid="stMain"] [data-testid="stTextArea"] textarea {{
             background-color: {PALETTE["surface"]} !important;
             color: {PALETTE["text_primary"]} !important;
             border-color: {PALETTE["border"]} !important;
             border-radius: 8px !important;
         }}
-        input::placeholder, textarea::placeholder {{
+        [data-testid="stMain"] input::placeholder,
+        [data-testid="stMain"] textarea::placeholder {{
             color: {PALETTE["text_muted"]} !important;
             opacity: 0.9 !important;
         }}
-        [data-baseweb="popover"] ul, [data-baseweb="menu"] {{
+        [data-baseweb="popover"] ul, [data-baseweb="menu"], [data-baseweb="menu"] li {{
             background-color: {PALETTE["surface"]} !important;
             color: {PALETTE["text_primary"]} !important;
         }}
@@ -207,23 +272,28 @@ def inject_theme_css() -> None:
             background-color: {PALETTE["surface"]};
             border: 1px solid {PALETTE["border"]};
             border-radius: 10px;
-            padding: 0.95rem 1.15rem;
+            padding: 0.9rem 1.05rem;
             margin-bottom: 0.85rem;
+            min-height: 112px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
             box-shadow: 0 1px 3px rgba(20, 37, 66, 0.04);
         }}
         .eco-kpi-label {{
-            font-size: 0.74rem;
+            font-size: 0.72rem;
             text-transform: uppercase;
             letter-spacing: 0.05em;
             color: {PALETTE["text_muted"]};
             font-weight: 700;
         }}
         .eco-kpi-value {{
-            font-size: 1.55rem;
+            font-size: 1.38rem;
             font-weight: 700;
             color: {PALETTE["navy"]};
             margin-top: 0.22rem;
-            line-height: 1.2;
+            line-height: 1.22;
+            word-break: break-word;
         }}
         .eco-kpi-sub {{
             font-size: 0.78rem;
@@ -267,6 +337,46 @@ def inject_theme_css() -> None:
             border-radius: 8px;
             padding: 0.55rem 0.7rem;
             font-size: 0.8rem;
+        }}
+        .eco-stepper {{
+            display: grid;
+            grid-template-columns: repeat(7, minmax(95px, 1fr));
+            gap: 0.45rem;
+            margin: 0.4rem 0 1rem 0;
+        }}
+        .eco-step {{
+            background: {PALETTE["surface"]};
+            border: 1px solid {PALETTE["border"]};
+            border-top: 3px solid {PALETTE["light_grey"]};
+            border-radius: 8px;
+            padding: 0.48rem 0.6rem;
+            font-size: 0.74rem;
+            color: {PALETTE["text_secondary"]};
+        }}
+        .eco-step-done {{
+            background: {PALETTE["mint_bg"]};
+            border-color: {PALETTE["soft_green"]};
+            border-top: 3px solid {PALETTE["forest"]};
+            color: {PALETTE["navy"]};
+        }}
+        .eco-step-title {{
+            font-weight: 700;
+            font-size: 0.74rem;
+            letter-spacing: 0.03em;
+            color: {PALETTE["navy"]};
+        }}
+        .eco-step-meta {{
+            font-size: 0.70rem;
+            color: {PALETTE["text_secondary"]};
+            margin-top: 0.12rem;
+        }}
+        .eco-empty {{
+            background: {PALETTE["surface"]};
+            border: 1px dashed {PALETTE["border"]};
+            border-radius: 10px;
+            padding: 1rem 1.15rem;
+            color: {PALETTE["text_secondary"]};
+            margin: 0.4rem 0 0.8rem 0;
         }}
         </style>
         """,

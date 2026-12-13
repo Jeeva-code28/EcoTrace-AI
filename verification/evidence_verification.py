@@ -117,6 +117,8 @@ class VerificationService:
         if not reviewer_name.strip() or not rationale.strip():
             raise ValidationError("Reviewer name and rationale are required to resolve a conflict.")
 
+        approval_decision = decision if decision in {"APPROVED", "REJECTED", "RESOLVED", "ESCALATED"} else "ESCALATED"
+
         with self.db.transaction() as conn:
             row = conn.execute(
                 "SELECT * FROM conflicts WHERE conflict_id = ?;", (conflict_id,)
@@ -141,7 +143,7 @@ class VerificationService:
             approval_id=new_id("appr"),
             target_type="conflict",
             target_id=conflict_id,
-            decision=decision,
+            decision=approval_decision,
             reviewer_name=reviewer_name.strip(),
             rationale=rationale.strip(),
             previous_state={
@@ -150,7 +152,7 @@ class VerificationService:
                 "value_b": prev["value_b"],
                 "resolved_value": prev.get("resolved_value"),
             },
-            new_state={"status": decision, "resolved_value": resolved_value},
+            new_state={"status": decision, "action": decision, "resolved_value": resolved_value},
         )
         self.repo.insert_approval(approval)
         self.repo.log_audit_event(

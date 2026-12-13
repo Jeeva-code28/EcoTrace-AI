@@ -267,6 +267,60 @@ class EcoTraceRepository:
                 ],
             )
 
+    def list_questionnaires(
+        self,
+        *,
+        company: str | None = None,
+        include_unassigned: bool = False,
+    ) -> list[dict[str, Any]]:
+        """List questionnaires ordered newest-first, optionally scoped to an entity workspace."""
+        with self.db.transaction() as conn:
+            rows = [dict(r) for r in conn.execute("SELECT * FROM questionnaires ORDER BY created_at DESC;").fetchall()]
+        result: list[dict[str, Any]] = []
+        target = company.strip().lower() if company else None
+        for r in rows:
+            meta = json.loads(r.get("metadata_json") or "{}")
+            q_comp = (meta.get("company") or "").strip() or None
+            q_per = (meta.get("reporting_period") or "").strip() or None
+            r["company"] = q_comp
+            r["reporting_period"] = q_per
+            if target:
+                if q_comp and q_comp.lower() == target:
+                    result.append(r)
+                elif include_unassigned and not q_comp:
+                    result.append(r)
+            else:
+                result.append(r)
+        return result
+
+    def assign_questionnaire_workspace(
+        self,
+        questionnaire_id: str,
+        company: str | None,
+        reporting_period: str | None = None,
+    ) -> None:
+        """Tag an existing questionnaire's metadata with an entity workspace."""
+        with self.db.transaction() as conn:
+            row = conn.execute(
+                "SELECT metadata_json FROM questionnaires WHERE questionnaire_id = ?;",
+                (questionnaire_id,),
+            ).fetchone()
+            if not row:
+                return
+            meta = json.loads(row["metadata_json"] or "{}")
+            if company and company.strip():
+                meta["company"] = company.strip()
+            else:
+                meta.pop("company", None)
+            if reporting_period and reporting_period.strip():
+                meta["reporting_period"] = reporting_period.strip()
+            else:
+                meta.pop("reporting_period", None)
+            conn.execute(
+                "UPDATE questionnaires SET metadata_json = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE questionnaire_id = ?;",
+                (json.dumps(meta), questionnaire_id),
+            )
+
     def list_questions(self, questionnaire_id: str) -> list[dict[str, Any]]:
         with self.db.transaction() as conn:
             rows = conn.execute(
@@ -542,6 +596,63 @@ class EcoTraceRepository:
                 ),
             )
 
+    def list_approvals(
+        self,
+        *,
+        company: str | None = None,
+        questionnaire_id: str | None = None,
+        target_type: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        """List human approvals, strictly scoped by entity/questionnaire when specified."""
+        with self.db.transaction() as conn:
+            where_t = "WHERE target_type = ?" if target_type else ""
+            params_t = (target_type,) if target_type else ()
+            rows = [
+                dict(r)
+                for r in conn.execute(
+                    f"SELECT * FROM approvals {where_t} ORDER BY created_at DESC;",
+                    params_t,
+                ).fetchall()
+            ]
+            if not company and not questionnaire_id:
+                return rows[:limit]
+
+            allowed_targets: set[str] = set()
+            if questionnaire_id:
+                q_ans = conn.execute(
+                    "SELECT a.answer_id FROM answers a JOIN questions q ON q.id = a.question_pk WHERE q.questionnaire_id = ?;",
+                    (questionnaire_id,),
+                ).fetchall()
+                allowed_targets.update(r["answer_id"] for r in q_ans)
+
+            if company:
+                scoped_qids = [q["questionnaire_id"] for q in self.list_questionnaires(company=company)]
+                if scoped_qids:
+                    ph = ",".join("?" for _ in scoped_qids)
+                    for r in conn.execute(
+                        f"SELECT a.answer_id FROM answers a JOIN questions q ON q.id = a.question_pk WHERE q.questionnaire_id IN ({ph});",
+                        scoped_qids,
+                    ).fetchall():
+                        allowed_targets.add(r["answer_id"])
+                for r in conn.execute(
+                    "SELECT c.conflict_id FROM conflicts c JOIN evidence e ON e.evidence_id = c.evidence_a_id WHERE LOWER(COALESCE(e.company, '')) = LOWER(?);",
+                    (company,),
+                ).fetchall():
+                    allowed_targets.add(r["conflict_id"])
+                for r in conn.execute(
+                    "SELECT calculation_id FROM calculations WHERE LOWER(COALESCE(company, '')) = LOWER(?);",
+                    (company,),
+                ).fetchall():
+                    allowed_targets.add(r["calculation_id"])
+                for r in conn.execute(
+                    "SELECT result_id FROM compliance_results WHERE LOWER(COALESCE(company, '')) = LOWER(?);",
+                    (company,),
+                ).fetchall():
+                    allowed_targets.add(r["result_id"])
+
+        return [r for r in rows if r["target_id"] in allowed_targets][:limit]
+
     def log_audit_event(self, event: AuditEventRecord) -> None:
         with self.db.transaction() as conn:
             conn.execute(
@@ -581,7 +692,18 @@ class EcoTraceRepository:
                 ORDER BY LOWER(company) ASC, period DESC;
                 """
             ).fetchall()
-        return [{"company": r["company"], "period": r["period"]} for r in rows]
+            qnr_rows = conn.execute("SELECT metadata_json FROM questionnaires;").fetchall()
+        entities = [{"company": r["company"], "period": r["period"]} for r in rows]
+        seen = {(e["company"].lower(), e["period"].lower()) for e in entities}
+        for qr in qnr_rows:
+            meta = json.loads(qr["metadata_json"] or "{}")
+            qc = (meta.get("company") or "").strip()
+            qp = (meta.get("reporting_period") or "").strip()
+            if qc and (qc.lower(), qp.lower()) not in seen:
+                seen.add((qc.lower(), qp.lower()))
+                entities.append({"company": qc, "period": qp})
+        entities.sort(key=lambda e: (e["company"].lower(), e["period"]))
+        return entities
 
     def get_dashboard_counts(
         self,
@@ -624,14 +746,32 @@ class EcoTraceRepository:
 
             doc_where = f"WHERE {' AND '.join(doc_clauses)}" if doc_clauses else ""
             calc_where = f"WHERE {' AND '.join(calc_clauses)}" if calc_clauses else ""
-            ev_conf_where = f"AND {' AND '.join(ev_conf_clauses)}" if ev_conf_clauses else ""
+            ev_conf_clauses_str = f"AND {' AND '.join(ev_conf_clauses)}" if ev_conf_clauses else ""
+            scoped_qnrs = self.list_questionnaires(company=company)
+            qids = [q["questionnaire_id"] for q in scoped_qnrs]
+            if company and not qids:
+                qnr_cnt, q_cnt, ans_cnt = 0, 0, 0
+            elif qids:
+                placeholders = ",".join("?" for _ in qids)
+                qnr_cnt = len(qids)
+                q_cnt = int(conn.execute(f"SELECT COUNT(*) FROM questions WHERE questionnaire_id IN ({placeholders});", qids).fetchone()[0])
+                ans_cnt = int(
+                    conn.execute(
+                        f"SELECT COUNT(*) FROM answers a JOIN questions q ON q.id = a.question_pk WHERE q.questionnaire_id IN ({placeholders});",
+                        qids,
+                    ).fetchone()[0]
+                )
+            else:
+                qnr_cnt = int(conn.execute("SELECT COUNT(*) FROM questionnaires;").fetchone()[0])
+                q_cnt = int(conn.execute("SELECT COUNT(*) FROM questions;").fetchone()[0])
+                ans_cnt = int(conn.execute("SELECT COUNT(*) FROM answers;").fetchone()[0])
 
             return {
                 "documents": int(conn.execute(f"SELECT COUNT(*) FROM documents {doc_where};", doc_params).fetchone()[0]),
                 "evidence": int(conn.execute(f"SELECT COUNT(*) FROM evidence {doc_where};", doc_params).fetchone()[0]),
-                "questionnaires": int(conn.execute("SELECT COUNT(*) FROM questionnaires;").fetchone()[0]),
-                "questions": int(conn.execute("SELECT COUNT(*) FROM questions;").fetchone()[0]),
-                "answers": int(conn.execute("SELECT COUNT(*) FROM answers;").fetchone()[0]),
+                "questionnaires": qnr_cnt,
+                "questions": q_cnt,
+                "answers": ans_cnt,
                 "workflow_runs": int(
                     conn.execute(
                         "SELECT COUNT(*) FROM workflow_runs WHERE (? IS NULL OR LOWER(COALESCE(company, '')) = LOWER(?));",
@@ -640,7 +780,7 @@ class EcoTraceRepository:
                 ),
                 "open_conflicts": int(
                     conn.execute(
-                        f"SELECT COUNT(*) FROM conflicts c JOIN evidence e ON e.evidence_id = c.evidence_a_id WHERE c.status = 'OPEN' {ev_conf_where};",
+                        f"SELECT COUNT(*) FROM conflicts c JOIN evidence e ON e.evidence_id = c.evidence_a_id WHERE c.status = 'OPEN' {ev_conf_clauses_str};",
                         doc_params,
                     ).fetchone()[0]
                 ),
@@ -653,6 +793,8 @@ class EcoTraceRepository:
         deleted_docs = 0
         deleted_calcs = 0
         deleted_comp = 0
+        deleted_qnrs = 0
+        qids_to_delete = [q["questionnaire_id"] for q in self.list_questionnaires(company=company)]
         with self.db.transaction() as conn:
             doc_params: list[Any] = [company]
             period_sql = ""
@@ -691,6 +833,20 @@ class EcoTraceRepository:
                 ).rowcount
                 or 0
             )
+            if qids_to_delete and not reporting_period:
+                ph = ",".join("?" for _ in qids_to_delete)
+                deleted_qnrs = int(
+                    conn.execute(
+                        f"DELETE FROM questionnaires WHERE questionnaire_id IN ({ph});",
+                        qids_to_delete,
+                    ).rowcount
+                    or 0
+                )
+            if not reporting_period:
+                conn.execute(
+                    "DELETE FROM workflow_runs WHERE LOWER(COALESCE(company, '')) = LOWER(?);",
+                    (company,),
+                )
 
         self.log_audit_event(
             AuditEventRecord(
@@ -699,11 +855,12 @@ class EcoTraceRepository:
                 actor="workspace_manager",
                 entity_type="workspace",
                 entity_id=company,
-                summary=f"Cleared workspace '{company}' ({reporting_period or 'All Periods'}): {deleted_docs} docs, {deleted_calcs} calcs, {deleted_comp} compliance rows.",
+                summary=f"Cleared workspace '{company}' ({reporting_period or 'All Periods'}): {deleted_docs} docs, {deleted_qnrs} qnrs, {deleted_calcs} calcs, {deleted_comp} compliance rows.",
             )
         )
         return {
             "deleted_documents": deleted_docs,
+            "deleted_questionnaires": deleted_qnrs,
             "deleted_calculations": deleted_calcs,
             "deleted_compliance_results": deleted_comp,
             "removed_file_paths": removed_paths,

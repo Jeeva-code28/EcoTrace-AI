@@ -44,6 +44,9 @@ class DocumentService:
         reporting_period: str | None = None,
         source_type: str = "uploaded_document",
         source_url: str | None = None,
+        facility: str | None = None,
+        organisational_boundary: str | None = None,
+        document_type: str | None = None,
     ) -> DocumentIngestionSummary:
         """Validate, store, extract, and persist uploaded document bytes."""
         clean_name = validate_upload(filename, len(data), max_upload_mb=self.settings.max_upload_mb)
@@ -75,6 +78,9 @@ class DocumentService:
             reporting_period=reporting_period,
             source_type=source_type,
             source_url=source_url,
+            facility=facility,
+            organisational_boundary=organisational_boundary,
+            document_type=document_type,
         )
 
     def ingest_local_file(
@@ -86,6 +92,9 @@ class DocumentService:
         reporting_period: str | None = None,
         source_type: str = "uploaded_document",
         source_url: str | None = None,
+        facility: str | None = None,
+        organisational_boundary: str | None = None,
+        document_type: str | None = None,
     ) -> DocumentIngestionSummary:
         """Ingest an existing local file (e.g. demo or CLI document) safely."""
         path = Path(source_path)
@@ -122,6 +131,9 @@ class DocumentService:
             reporting_period=reporting_period,
             source_type=source_type,
             source_url=source_url,
+            facility=facility,
+            organisational_boundary=organisational_boundary,
+            document_type=document_type,
         )
 
     def _process_and_persist(
@@ -139,7 +151,19 @@ class DocumentService:
         reporting_period: str | None,
         source_type: str,
         source_url: str | None,
+        facility: str | None = None,
+        organisational_boundary: str | None = None,
+        document_type: str | None = None,
     ) -> DocumentIngestionSummary:
+        meta_init = {
+            k: v
+            for k, v in {
+                "facility": facility,
+                "organisational_boundary": organisational_boundary,
+                "document_type": document_type or source_type,
+            }.items()
+            if v
+        }
         doc = DocumentRecord(
             document_id=doc_id,
             filename=stored_filename,
@@ -154,6 +178,7 @@ class DocumentService:
             source_type=source_type,
             source_url=source_url,
             extraction_status="PROCESSING",
+            metadata=meta_init,
         )
         self.repo.insert_document(doc)
 
@@ -191,6 +216,63 @@ class DocumentService:
         )
         return DocumentIngestionSummary(
             document=updated_doc,
+            extraction_status=processed.extraction_status,
+            evidence_count=inserted,
+            warnings=processed.warnings,
+            metadata=processed.metadata,
+        )
+
+    def reprocess_document(self, document_id: str) -> DocumentIngestionSummary:
+        """Re-run document extraction for an existing indexed file on disk without duplicating hash entries."""
+        import json
+
+        row = self.repo.get_document(document_id)
+        if not row:
+            raise ExtractionError(f"Document '{document_id}' not found.")
+        file_path = Path(row["file_path"])
+        if not file_path.exists():
+            raise ExtractionError(f"Stored source file is no longer available on disk: {file_path.name}")
+
+        meta = json.loads(row.get("metadata_json") or "{}")
+        doc = DocumentRecord(
+            document_id=row["document_id"],
+            filename=row["filename"],
+            original_filename=row["original_filename"],
+            file_extension=row["file_extension"],
+            file_path=row["file_path"],
+            file_size_bytes=int(row["file_size_bytes"]),
+            file_hash=row["file_hash"],
+            company=row.get("company"),
+            reporting_year=row.get("reporting_year"),
+            reporting_period=row.get("reporting_period"),
+            source_type=row.get("source_type") or "uploaded_document",
+            source_url=row.get("source_url"),
+            extraction_status="PROCESSING",
+            metadata=meta,
+        )
+        existing_hashes = {
+            r["content_hash"]
+            for r in self.repo.list_evidence(limit=10000)
+            if r.get("content_hash") and r.get("document_id") != document_id
+        }
+        processed = self.processor.process(doc, file_path, existing_content_hashes=existing_hashes)
+        with self.repo.db.transaction() as conn:
+            conn.execute("DELETE FROM evidence WHERE document_id = ?;", (document_id,))
+        inserted = self.repo.insert_evidence_batch(processed.evidence_records)
+        self.repo.update_document_status(document_id, processed.extraction_status, page_count=processed.page_count)
+        self.repo.log_audit_event(
+            AuditEventRecord(
+                event_id=new_id("evt"),
+                event_type="DOCUMENT_REPROCESSED",
+                actor="document_service",
+                entity_type="document",
+                entity_id=document_id,
+                summary=f"Reprocessed '{doc.original_filename}' ({processed.extraction_status}); extracted {inserted} evidence record(s).",
+                payload={"warnings": processed.warnings, "metadata": processed.metadata},
+            )
+        )
+        return DocumentIngestionSummary(
+            document=doc.model_copy(update={"extraction_status": processed.extraction_status, "page_count": processed.page_count}),
             extraction_status=processed.extraction_status,
             evidence_count=inserted,
             warnings=processed.warnings,

@@ -51,13 +51,17 @@ class CalculationAgent(BaseAgent):
         activities = list(payload.activities)
 
         if not activities:
-            for ev in ctx.repo.list_evidence(limit=500):
+            period_target = (ctx.reporting_period or ctx.reporting_year or "").strip().lower()
+            for ev in ctx.repo.list_evidence(limit=500, company=ctx.company):
                 if ev.get("is_duplicate"):
                     continue
-                if ctx.company and ev.get("company") and ev["company"].lower() != ctx.company.lower():
-                    continue
-                if ctx.reporting_year and ev.get("reporting_year") and str(ev["reporting_year"]) != str(ctx.reporting_year):
-                    continue
+                if period_target:
+                    ev_periods = {
+                        str(ev.get("reporting_year") or "").strip().lower(),
+                        str(ev.get("reporting_period") or "").strip().lower(),
+                    }
+                    if period_target not in ev_periods:
+                        continue
 
                 val_num = ev.get("value_numeric")
                 unit = (ev.get("unit") or "").lower()

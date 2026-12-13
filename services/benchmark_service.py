@@ -43,20 +43,30 @@ class BenchmarkService:
         self,
         *,
         questionnaire_id: str | None = None,
+        company: str | None = None,
     ) -> tuple[float | None, float | None, int, int]:
         """Compute evidence coverage and citation validation pass rate strictly from SQLite."""
+        qids: list[str] | None = None
+        if questionnaire_id:
+            qids = [questionnaire_id]
+        elif company:
+            qids = [q["questionnaire_id"] for q in self.repo.list_questionnaires(company=company)]
+
         with self.db.transaction() as conn:
-            if questionnaire_id:
+            if qids is not None:
+                if not qids:
+                    return None, None, 0, 0
+                ph = ",".join("?" for _ in qids)
                 total_q = int(
                     conn.execute(
-                        "SELECT COUNT(*) FROM questions WHERE questionnaire_id = ?;",
-                        (questionnaire_id,),
+                        f"SELECT COUNT(*) FROM questions WHERE questionnaire_id IN ({ph});",
+                        qids,
                     ).fetchone()[0]
                 )
                 latest_answers = [
                     dict(r)
                     for r in conn.execute(
-                        """
+                        f"""
                         SELECT a.*
                         FROM answers a
                         JOIN questions q ON q.id = a.question_pk
@@ -65,9 +75,9 @@ class BenchmarkService:
                             FROM answers
                             GROUP BY question_pk
                         ) latest ON latest.max_rowid = a.rowid
-                        WHERE q.questionnaire_id = ?;
+                        WHERE q.questionnaire_id IN ({ph});
                         """,
-                        (questionnaire_id,),
+                        qids,
                     ).fetchall()
                 ]
             else:
@@ -113,7 +123,8 @@ class BenchmarkService:
     ) -> EvaluationMetricsSummary:
         """Evaluate extraction and questionnaire accuracy against verified ground truth."""
         ev_cov, val_rate, answered_cnt, total_q = self.compute_live_coverage_and_validation(
-            questionnaire_id=questionnaire_id
+            questionnaire_id=questionnaire_id,
+            company=company,
         )
 
         if not benchmark_path.exists():

@@ -141,6 +141,8 @@ class QuestionnaireService:
         data: bytes,
         *,
         name: str | None = None,
+        company: str | None = None,
+        reporting_period: str | None = None,
     ) -> QuestionnaireImportResult:
         """Import CSV or XLSX questionnaire dynamically, validating every row without silent drops."""
         ext = Path(filename).suffix.lower()
@@ -225,13 +227,19 @@ class QuestionnaireService:
         if not valid_questions:
             raise ValidationError("No valid questions remained after row validation.")
 
+        meta_dict: dict[str, Any] = {"source_headers": headers, "row_error_count": len(row_errors)}
+        if company and company.strip():
+            meta_dict["company"] = company.strip()
+        if reporting_period and reporting_period.strip():
+            meta_dict["reporting_period"] = reporting_period.strip()
+
         qnr_record = QuestionnaireRecord(
             questionnaire_id=qnr_id,
             name=qnr_name,
             source_filename=Path(filename).name,
             file_hash=compute_sha256_bytes(data),
             total_questions=len(valid_questions),
-            metadata={"source_headers": headers, "row_error_count": len(row_errors)},
+            metadata=meta_dict,
         )
         self.repo.create_questionnaire_with_questions(qnr_record, valid_questions)
         self.repo.log_audit_event(
@@ -262,6 +270,8 @@ class QuestionnaireService:
         question_id: str | None = None,
         expected_unit: str | None = None,
         questionnaire_id: str | None = None,
+        company: str | None = None,
+        reporting_period: str | None = None,
     ) -> tuple[str, QuestionRecord]:
         """Add a single manually entered ESG question."""
         if not question_text.strip():
@@ -280,8 +290,18 @@ class QuestionnaireService:
             framework_indicator=mapping.framework_indicator,
         )
         if questionnaire_id is None:
+            meta_dict: dict[str, Any] = {}
+            if company and company.strip():
+                meta_dict["company"] = company.strip()
+            if reporting_period and reporting_period.strip():
+                meta_dict["reporting_period"] = reporting_period.strip()
             self.repo.create_questionnaire_with_questions(
-                QuestionnaireRecord(questionnaire_id=qnr_id, name="Manual Questions", total_questions=1),
+                QuestionnaireRecord(
+                    questionnaire_id=qnr_id,
+                    name=f"Manual Questions ({company.strip()})" if company and company.strip() else "Manual Questions",
+                    total_questions=1,
+                    metadata=meta_dict,
+                ),
                 [q],
             )
         else:
@@ -306,15 +326,36 @@ class QuestionnaireService:
         batch_size: int = 35,
         max_questions: int | None = None,
         use_llm: bool = False,
+        only_incomplete: bool = False,
         progress_callback: Callable[[int, int], None] | None = None,
     ) -> QuestionnaireBatchResult:
         """Process questionnaire in batches using semantic mapping + Hybrid RAG + strict abstention."""
         questions = self.repo.list_questions(questionnaire_id)
-        if max_questions is not None:
-            questions = questions[:max_questions]
+        if not questions:
+            raise ValidationError(f"No questions found for questionnaire '{questionnaire_id}'.")
+
+        existing_rows = {r["id"]: r for r in self.get_questionnaire_answers(questionnaire_id)}
+        filtered_questions = []
+        for q in questions:
+            prev = existing_rows.get(int(q["id"]), {})
+            if prev.get("is_locked"):
+                continue
+            if only_incomplete and prev.get("answer_status") in {"VERIFIED", "NEEDS_REVIEW", "CALCULATED", "CONFLICT_DETECTED"}:
+                continue
+            filtered_questions.append(q)
+
+        questions = filtered_questions[:max_questions] if max_questions is not None else filtered_questions
         total = len(questions)
         if total == 0:
-            raise ValidationError(f"No questions found for questionnaire '{questionnaire_id}'.")
+            return QuestionnaireBatchResult(
+                questionnaire_id=questionnaire_id,
+                processed_count=0,
+                verified_or_review_count=0,
+                insufficient_count=0,
+                batch_count=0,
+                retrieval_mode="none",
+                total_tokens_used=0,
+            )
 
         verified_or_review = 0
         insufficient = 0
@@ -502,6 +543,7 @@ class QuestionnaireService:
             SELECT
                 q.*,
                 a.answer_id,
+                a.workflow_run_id,
                 a.answer_text,
                 a.mapped_metric AS answer_mapped_metric,
                 a.evidence_ids_json,
@@ -512,7 +554,8 @@ class QuestionnaireService:
                 a.confidence,
                 a.status AS answer_status,
                 a.is_calculated,
-                a.is_locked
+                a.is_locked,
+                a.updated_at AS answer_updated_at
             FROM questions q
             LEFT JOIN answers a ON a.answer_id = (
                 SELECT a2.answer_id

@@ -54,11 +54,46 @@ def status_badge_html(status: str) -> str:
     up = (status or "UNKNOWN").upper()
     if up in {"VERIFIED", "DISCLOSED", "COMPLETED", "CALCULATED", "RESOLVED", "APPROVED", "EXTRACTED", "PASS"}:
         cls = "eco-badge eco-badge-ok"
-    elif up in {"FAILED", "POTENTIAL_NON_COMPLIANCE", "OPEN", "VALUE_CONFLICT", "EMPTY_OR_UNREADABLE", "FAIL", "HIGH"}:
+    elif up in {
+        "FAILED",
+        "POTENTIAL_NON_COMPLIANCE",
+        "OPEN",
+        "VALUE_CONFLICT",
+        "CONFLICT_DETECTED",
+        "EMPTY_OR_UNREADABLE",
+        "FAIL",
+        "HIGH",
+    }:
         cls = "eco-badge eco-badge-err"
     else:
         cls = "eco-badge eco-badge-warn"
     return f"<span class='{cls}'>{escape_html(up)}</span>"
+
+
+def render_workflow_stepper(steps: list[tuple[str, bool, str]]) -> None:
+    """Render compact 7-stage ESG analyst progress stepper (UPLOAD -> ... -> EXPORT)."""
+    cards = []
+    for idx, (label, is_done, meta) in enumerate(steps, start=1):
+        cls = "eco-step eco-step-done" if is_done else "eco-step"
+        tick = "✓ " if is_done else f"{idx}. "
+        cards.append(
+            f"<div class='{cls}'>"
+            f"<div class='eco-step-title'>{escape_html(tick + label)}</div>"
+            f"<div class='eco-step-meta'>{escape_html(meta)}</div>"
+            f"</div>"
+        )
+    st.markdown(f"<div class='eco-stepper'>{''.join(cards)}</div>", unsafe_allow_html=True)
+
+
+def render_empty_state(title: str, guidance: str) -> None:
+    """Render structured high-contrast empty state card."""
+    st.markdown(
+        f"<div class='eco-empty'>"
+        f"<div style='font-weight:700;color:#142542;margin-bottom:0.2rem;'>{escape_html(title)}</div>"
+        f"<div style='font-size:0.85rem;color:#334155;'>{escape_html(guidance)}</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def paginate_items(items: list, page_size: int, key_prefix: str) -> tuple[list, int, int]:

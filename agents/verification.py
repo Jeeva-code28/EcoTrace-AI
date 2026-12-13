@@ -42,7 +42,11 @@ class VerificationAgent(BaseAgent):
                 reporting_period=ctx.reporting_period or ctx.reporting_year,
             )
         else:
-            conflicts = ver.conflict_detector.detect_conflicts(workflow_run_id=ctx.workflow_run_id)
+            conflicts = ver.conflict_detector.detect_conflicts(
+                workflow_run_id=ctx.workflow_run_id,
+                company=ctx.company,
+                reporting_year=ctx.reporting_period or ctx.reporting_year,
+            )
             stats = {
                 "checked_answers": 0,
                 "citations_passed": 0,

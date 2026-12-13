@@ -46,14 +46,28 @@ def load_public_demo_dataset(
 
     qnr_id: str | None = None
     qnr_count = 0
-    with db.transaction() as conn:
-        existing_qnr = conn.execute("SELECT questionnaire_id, total_questions FROM questionnaires LIMIT 1;").fetchone()
-    if existing_qnr:
-        qnr_id = existing_qnr["questionnaire_id"]
-        qnr_count = int(existing_qnr["total_questions"])
+    demo_company = "Infosys (Public Demo)"
+    demo_period = "FY 2022-23"
+    demo_qnr_name = "Impactree 500-Question ESG Benchmark"
+
+    demo_qnrs = [
+        q for q in repo.list_questionnaires()
+        if (q.get("company") or "").lower() == demo_company.lower() or q.get("name") == demo_qnr_name
+    ]
+    if demo_qnrs:
+        qnr_id = demo_qnrs[0]["questionnaire_id"]
+        qnr_count = int(demo_qnrs[0]["total_questions"])
+        if not demo_qnrs[0].get("company"):
+            repo.assign_questionnaire_workspace(qnr_id, demo_company, demo_period)
     elif DEMO_QNR_CSV.exists():
         q_svc = QuestionnaireService(settings, db, repo, enable_semantic=False)
-        imp = q_svc.import_bytes(DEMO_QNR_CSV.name, DEMO_QNR_CSV.read_bytes(), name="Impactree 500-Question ESG Benchmark")
+        imp = q_svc.import_bytes(
+            DEMO_QNR_CSV.name,
+            DEMO_QNR_CSV.read_bytes(),
+            name=demo_qnr_name,
+            company=demo_company,
+            reporting_period=demo_period,
+        )
         qnr_id = imp.questionnaire_id
         qnr_count = imp.imported_count
 

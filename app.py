@@ -39,6 +39,8 @@ def _sync_hot_reloaded_modules() -> None:
     if (
         hasattr(EcoTraceRepository, "list_workspace_entities")
         and hasattr(EcoTraceRepository, "delete_company_workspace")
+        and hasattr(EcoTraceRepository, "list_questionnaires")
+        and hasattr(EcoTraceRepository, "list_approvals")
         and hasattr(Settings, "reports_dir_path")
     ):
         return
@@ -47,15 +49,24 @@ def _sync_hot_reloaded_modules() -> None:
         "core.config",
         "database.repositories",
         "database",
+        "ingestion.document_processor",
         "compliance.engine",
         "compliance",
         "verification.conflict_detection",
         "verification.evidence_verification",
         "verification",
+        "services.document_service",
         "services.evidence_service",
+        "services.questionnaire_service",
         "services.calculation_service",
+        "services.workflow_service",
         "services.benchmark_service",
         "services.report_service",
+        "services.demo_loader",
+        "agents.calculation",
+        "agents.verification",
+        "frontend.styles.theme",
+        "frontend.components.ui_helpers",
         "frontend.components.workspace_context",
         "frontend.pages.page_1_executive_dashboard",
         "frontend.pages.page_2_document_intelligence",

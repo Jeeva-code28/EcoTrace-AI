@@ -33,12 +33,32 @@ def test_all_seven_streamlit_pages_render_and_execute(tmp_path: Path, monkeypatc
         at.sidebar.radio("nav_page").set_value(page_label).run()
         assert not at.exception, f"Exception on page {page_label}: {at.exception}"
 
+    # Verify Page 3 batch auto-fill button works cleanly
+    q_page = next(opt for opt in page_options if "Questionnaire Intelligence" in opt)
+    at.sidebar.radio("nav_page").set_value(q_page).run()
+    q_btns = [b for b in at.button if "Run Questionnaire Auto-Fill" in b.label]
+    assert len(q_btns) == 1
+    q_btns[0].click().run()
+    assert not at.exception
+
     # Verify Page 5 calculation button works in UI
     calc_page = next(opt for opt in page_options if "ESG Calculation Centre" in opt)
     at.sidebar.radio("nav_page").set_value(calc_page).run()
     calc_btns = [b for b in at.button if "Calculate Emissions" in b.label]
     assert len(calc_btns) == 1
     calc_btns[0].click().run()
+    assert not at.exception
+
+    # Verify Page 6 compliance & conflict scan buttons work in UI
+    comp_page = next(opt for opt in page_options if "Compliance & Conflicts" in opt)
+    at.sidebar.radio("nav_page").set_value(comp_page).run()
+    eval_btns = [b for b in at.button if "Evaluate Framework Compliance" in b.label]
+    assert len(eval_btns) == 1
+    eval_btns[0].click().run()
+    assert not at.exception
+    scan_btns = [b for b in at.button if "Scan Indexed Evidence" in b.label]
+    assert len(scan_btns) == 1
+    scan_btns[0].click().run()
     assert not at.exception
 
     # Verify Page 7 report generation button works in UI

@@ -32,8 +32,11 @@ _METRIC_RULES: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     ("Board governance & oversight", "Governance", re.compile(r"\b(board\s+of\s+directors|board\s+oversight|esg\s+committee|independent\s+directors|ethics|whistleblower|anti-bribery)\b", re.I)),
 )
 
+_YEAR_RANGE_PATTERN = re.compile(r"\b(?:FY\s*)?(?:19|20)\d{2}\s*[-–/]\s*\d{2,4}\b", re.IGNORECASE)
+_SCOPE_LABEL_PATTERN = re.compile(r"\bscope\s*[123]\b", re.IGNORECASE)
+
 _NUMBER_UNIT_PATTERN = re.compile(
-    r"([+-]?\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*"
+    r"(?<![\d.])([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*"
     r"(tco2e|kgco2e|mtco2e|mwh|kwh|gwh|gj|tj|mj|kl|m3|litres|liters|tonnes|mt|kg|%|inr|usd|hours|fte)?",
     re.IGNORECASE,
 )
@@ -59,12 +62,13 @@ def _infer_metric_and_category(text: str) -> tuple[str | None, str | None]:
 
 def _extract_numeric_and_unit(text: str) -> tuple[str | None, str | None, str | None]:
     """Extract first plausible value_raw, normalized numeric string, and unit without mutating source."""
-    for match in _NUMBER_UNIT_PATTERN.finditer(text):
+    cleaned_text = _SCOPE_LABEL_PATTERN.sub(" ", _YEAR_RANGE_PATTERN.sub(" ", text))
+    for match in _NUMBER_UNIT_PATTERN.finditer(cleaned_text):
         num_raw = match.group(1)
         unit = match.group(2)
         cleaned_num = num_raw.replace(",", "")
-        # Skip plain 4-digit years like 2022/2023/2024 when no unit is attached
-        if unit is None and re.fullmatch(r"(19|20)\d{2}", cleaned_num):
+        # Skip plain 4-digit years like 2022/2023/2024 or Scope labels when no unit is attached
+        if unit is None and re.fullmatch(r"(?:19|20)\d{2}", cleaned_num):
             continue
         return num_raw, cleaned_num, unit
     return None, None, None
@@ -166,6 +170,8 @@ class DocumentProcessor:
             unit=unit,
             reporting_year=doc.reporting_year,
             reporting_period=doc.reporting_period,
+            facility=(doc.metadata or {}).get("facility"),
+            organisational_boundary=(doc.metadata or {}).get("organisational_boundary"),
             source_type="primary" if doc.source_type == "uploaded_document" else doc.source_type,
             source_url=doc.source_url,
             source_document=doc.original_filename,
