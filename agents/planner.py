@@ -52,7 +52,7 @@ class PlannerAgent(BaseAgent):
     output_schema = PlannerOutput
 
     def run(self, payload: PlannerInput, ctx: AgentContext) -> tuple[PlannerOutput, list[str], int | None]:
-        docs = ctx.repo.list_documents()
+        docs = ctx.repo.list_documents(company=ctx.company)
         available_docs = [d["original_filename"] for d in docs]
         has_qnr = bool(payload.has_questionnaire or ctx.questionnaire_id)
 

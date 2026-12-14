@@ -66,7 +66,11 @@ class VerificationService:
                             (chk.answer_id,),
                         )
 
-        conflicts = self.conflict_detector.detect_conflicts(workflow_run_id=workflow_run_id)
+        conflicts = self.conflict_detector.detect_conflicts(
+            workflow_run_id=workflow_run_id,
+            company=company,
+            reporting_year=reporting_period,
+        )
         passed = sum(1 for c in checks if c.passed)
         return {
             "checked_answers": len(checks),

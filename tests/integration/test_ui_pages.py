@@ -26,6 +26,8 @@ def test_all_seven_streamlit_pages_render_and_execute(tmp_path: Path, monkeypatc
     assert len(demo_buttons) == 1
     demo_buttons[0].click().run()
     assert not at.exception
+    assert at.session_state["active_company"] == "Infosys (Public Demo)"
+    assert at.sidebar.selectbox("sidebar_ws_entity").value == "Infosys (Public Demo)"
 
     # Navigate across all 7 pages via sidebar radio
     page_options = list(at.sidebar.radio("nav_page").options)
@@ -41,12 +43,16 @@ def test_all_seven_streamlit_pages_render_and_execute(tmp_path: Path, monkeypatc
     q_btns[0].click().run()
     assert not at.exception
 
-    # Verify Page 5 calculation button works in UI
+    # Verify Page 5 calculation button & reproducibility check work in UI
     calc_page = next(opt for opt in page_options if "ESG Calculation Centre" in opt)
     at.sidebar.radio("nav_page").set_value(calc_page).run()
     calc_btns = [b for b in at.button if "Calculate Emissions" in b.label]
     assert len(calc_btns) == 1
     calc_btns[0].click().run()
+    assert not at.exception
+    recheck_btns = [b for b in at.button if "Re-Run & Verify Reproducibility" in b.label]
+    assert len(recheck_btns) == 1
+    recheck_btns[0].click().run()
     assert not at.exception
 
     # Verify Page 6 compliance & conflict scan buttons work in UI

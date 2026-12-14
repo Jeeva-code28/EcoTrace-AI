@@ -68,8 +68,6 @@ def _apply_sql_filters(filters: RetrievalFilters | None) -> tuple[str, list[Any]
     params: list[Any] = []
     mapping = (
         ("e.company", filters.company),
-        ("e.reporting_year", filters.reporting_year),
-        ("e.reporting_period", filters.reporting_period),
         ("e.facility", filters.facility),
         ("e.metric_category", filters.metric_category),
         ("e.metric_name", filters.metric_name),
@@ -79,6 +77,11 @@ def _apply_sql_filters(filters: RetrievalFilters | None) -> tuple[str, list[Any]
         if val and val.strip() and val.strip().lower() != "all":
             clauses.append(f"LOWER(COALESCE({col}, '')) = LOWER(?)")
             params.append(val.strip())
+    for period_val in (filters.reporting_year, filters.reporting_period):
+        if period_val and period_val.strip() and period_val.strip().lower() != "all":
+            cleaned = period_val.strip()
+            clauses.append("(LOWER(COALESCE(e.reporting_period, '')) = LOWER(?) OR LOWER(COALESCE(e.reporting_year, '')) = LOWER(?))")
+            params.extend([cleaned, cleaned])
     if not clauses:
         return "", []
     return " AND " + " AND ".join(clauses), params

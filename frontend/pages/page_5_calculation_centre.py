@@ -88,17 +88,28 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     with col_form:
         with st.container(border=True):
             st.subheader("Run New Emissions Calculation")
+            p5_flash = st.session_state.pop("p5_flash_msg", None)
+            if p5_flash:
+                lvl, msg = p5_flash
+                if lvl == "success":
+                    st.success(msg)
+                else:
+                    st.warning(msg)
             factor_options = {
                 f"{f['factor_code']} — {f['scope']} | {f['activity_name']} ({f['factor_value']} {f['factor_unit']})": f
                 for f in factors
             }
             factor_options["Missing Factor Simulation (INSUFFICIENT_FACTOR_DATA)"] = None
 
+            chosen_label = st.selectbox("Reference Emission Factor", list(factor_options.keys()), key="calc_factor_sel")
+            chosen_f = factor_options[chosen_label]
+            default_unit = str(chosen_f["activity_unit"]) if chosen_f else "MWh"
+            unit_key = f"calc_unit_{chosen_f['factor_code'] if chosen_f else 'missing'}"
+
             with st.form("calc_form"):
-                chosen_label = st.selectbox("Reference Emission Factor", list(factor_options.keys()))
                 c1, c2, c3 = st.columns(3)
                 act_value = c1.text_input("Activity Value", value="12000")
-                act_unit = c2.text_input("Activity Unit", value="MWh", help="MWh, kWh, GJ, litres, KL, passenger-km, kg, tonnes")
+                act_unit = c2.text_input("Activity Unit", value=default_unit, key=unit_key, help="MWh, kWh, GJ, litres, KL, passenger-km, kg, tonnes")
                 methodology = c3.selectbox("Methodology", ["location-based", "market-based", "activity-based"])
 
                 c4, c5, c6, c7 = st.columns(4)
@@ -114,7 +125,6 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 run_btn = st.form_submit_button("Calculate Emissions (Decimal)", type="primary")
 
             if run_btn:
-                chosen_f = factor_options[chosen_label]
                 try:
                     rec = calc_svc.run_calculation(
                         scope=chosen_f["scope"] if chosen_f else "Scope 1",
@@ -130,9 +140,9 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         contractual_instrument=contractual.strip() or None,
                     )
                     if rec.status == "CALCULATED":
-                        st.success(f"Calculated: **{rec.output_tco2e} tCO2e** (`{rec.formula}`)")
+                        st.session_state["p5_flash_msg"] = ("success", f"Calculated: **{rec.output_tco2e} tCO2e** (`{rec.formula}`)")
                     else:
-                        st.warning(f"Status `{rec.status}`: {rec.formula}")
+                        st.session_state["p5_flash_msg"] = ("warning", f"Status `{rec.status}`: {rec.formula}")
                     st.rerun()
                 except EcoTraceError as exc:
                     st.error(str(exc))
@@ -166,7 +176,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     )
                     .properties(height=285)
                 )
-                st.altair_chart(chart, use_container_width=True)
+                st.altair_chart(chart, width="stretch")
             else:
                 render_empty_state(
                     "No Emissions Calculated Yet",
@@ -198,7 +208,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 }
                 for c in paged_calcs
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
@@ -220,21 +230,30 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             )
             if st.button("Re-Run & Verify Reproducibility"):
                 factor_row = next((f for f in factors if f["factor_id"] == sel_c.get("factor_id")), None) if sel_c.get("factor_id") else None
-                recheck = calc_svc.calculator.calculate(
-                    scope=sel_c["scope"],
-                    activity_name=sel_c["activity_name"],
-                    activity_value=sel_c["activity_value"],
-                    activity_unit=sel_c["original_unit"],
-                    factor_code=factor_row["factor_code"] if factor_row else None,
-                    methodology=sel_c["methodology"],
-                    organisational_boundary=sel_c.get("organisational_boundary"),
-                    reporting_year=sel_c.get("reporting_year"),
-                    contractual_instrument="recheck" if sel_c["methodology"] == "market-based" and sel_c["status"] == "CALCULATED" else None,
-                )
-                if recheck.output_tco2e == sel_c.get("output_tco2e"):
-                    st.success(f"Reproducibility verified: exact Decimal match (`{recheck.output_tco2e} tCO2e`).")
-                else:
-                    st.error(f"Mismatch detected: original={sel_c.get('output_tco2e')}, recomputed={recheck.output_tco2e}")
+                try:
+                    recheck = calc_svc.calculator.calculate(
+                        scope=sel_c["scope"],
+                        activity_name=sel_c["activity_name"],
+                        activity_value=sel_c["activity_value"],
+                        activity_unit=sel_c["original_unit"],
+                        factor_code=factor_row["factor_code"] if factor_row else None,
+                        methodology=sel_c["methodology"],
+                        organisational_boundary=sel_c.get("organisational_boundary"),
+                        reporting_year=sel_c.get("reporting_year"),
+                        contractual_instrument="recheck" if sel_c["methodology"] == "market-based" and sel_c["status"] == "CALCULATED" else None,
+                    )
+                    if recheck.status == sel_c["status"] and recheck.output_tco2e == sel_c.get("output_tco2e"):
+                        if recheck.status == "CALCULATED":
+                            st.success(f"Reproducibility verified: exact Decimal match (`{recheck.output_tco2e} tCO2e`).")
+                        else:
+                            st.info(f"Reproducibility verified: consistent status `{recheck.status}` (`{recheck.formula}`).")
+                    else:
+                        st.error(
+                            f"Mismatch detected: original=({sel_c['status']}, {sel_c.get('output_tco2e')}), "
+                            f"recomputed=({recheck.status}, {recheck.output_tco2e})"
+                        )
+                except EcoTraceError as exc:
+                    st.error(f"Reproducibility check failed: {exc}")
 
     with st.expander("Documented Reference Emission Factors Repository"):
         st.dataframe(
@@ -252,6 +271,6 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 }
                 for f in factors
             ],
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )

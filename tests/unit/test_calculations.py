@@ -16,6 +16,8 @@ def test_unit_conversions_and_incompatible_guard() -> None:
     assert convert_decimal(Decimal("2500"), "kWh", "MWh") == Decimal("2.5")
     assert convert_decimal(Decimal("3.6"), "GJ", "MWh") == Decimal("1")
     assert convert_decimal(Decimal("5"), "KL", "litres") == Decimal("5000")
+    assert convert_decimal(Decimal("2500"), "mL", "litres") == Decimal("2.5")
+    assert convert_decimal(Decimal("2"), "ML", "KL") == Decimal("2000")
     with pytest.raises(CalculationError):
         convert_decimal(Decimal("100"), "KL", "MWh")
 

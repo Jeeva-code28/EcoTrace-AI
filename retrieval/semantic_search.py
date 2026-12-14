@@ -14,8 +14,6 @@ def _matches_filters(row: dict[str, object], filters: RetrievalFilters | None) -
         return True
     checks = (
         ("company", filters.company),
-        ("reporting_year", filters.reporting_year),
-        ("reporting_period", filters.reporting_period),
         ("facility", filters.facility),
         ("metric_category", filters.metric_category),
         ("metric_name", filters.metric_name),
@@ -25,6 +23,14 @@ def _matches_filters(row: dict[str, object], filters: RetrievalFilters | None) -
         if target and target.strip() and target.strip().lower() != "all":
             actual = str(row.get(key) or "").strip().lower()
             if actual != target.strip().lower():
+                return False
+    row_periods = {
+        str(row.get("reporting_period") or "").strip().lower(),
+        str(row.get("reporting_year") or "").strip().lower(),
+    }
+    for period_target in (filters.reporting_year, filters.reporting_period):
+        if period_target and period_target.strip() and period_target.strip().lower() != "all":
+            if period_target.strip().lower() not in row_periods:
                 return False
     return True
 

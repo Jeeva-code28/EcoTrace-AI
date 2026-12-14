@@ -115,8 +115,18 @@ class GeminiClientService:
                     ),
                 )
                 elapsed_ms = round((time.perf_counter() - start) * 1000, 2)
-                raw_json = (response.text or "").strip()
-                parsed = GroundedAnswerSchema.model_validate(json.loads(raw_json))
+                parsed_obj = getattr(response, "parsed", None)
+                if isinstance(parsed_obj, GroundedAnswerSchema):
+                    parsed = parsed_obj
+                elif isinstance(parsed_obj, dict):
+                    parsed = GroundedAnswerSchema.model_validate(parsed_obj)
+                else:
+                    raw_json = (response.text or "").strip()
+                    if raw_json.startswith("```"):
+                        raw_json = raw_json.strip("`")
+                        if raw_json.lower().startswith("json"):
+                            raw_json = raw_json[4:].strip()
+                    parsed = GroundedAnswerSchema.model_validate(json.loads(raw_json))
                 usage = getattr(response, "usage_metadata", None)
                 tokens = getattr(usage, "total_token_count", None) if usage else None
                 result = LLMCallResult(

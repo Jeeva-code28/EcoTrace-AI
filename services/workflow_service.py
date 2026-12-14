@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -83,14 +84,17 @@ class WorkflowService:
         if not wf_row:
             raise ValueError(f"Workflow run '{workflow_run_id}' not found.")
 
+        cp = json.loads(wf_row["checkpoint_json"] or "{}") if wf_row["checkpoint_json"] else {}
+        effective_qid = questionnaire_id or cp.get("questionnaire_id")
         ctx = AgentContext(
             workflow_run_id=workflow_run_id,
             settings=self.settings,
             db=self.db,
             repo=self.repo,
             company=wf_row["company"],
+            reporting_year=cp.get("reporting_year"),
             reporting_period=wf_row["reporting_period"],
-            questionnaire_id=questionnaire_id,
+            questionnaire_id=effective_qid,
             enable_semantic=enable_semantic,
             use_llm=use_llm,
         )
@@ -98,7 +102,7 @@ class WorkflowService:
         out, _logs, _tokens = orchestrator.run(
             OrchestratorInput(
                 objective=wf_row["objective"],
-                questionnaire_id=questionnaire_id,
+                questionnaire_id=effective_qid,
                 max_questions=max_questions,
                 max_retries_per_agent=1,
                 resume_from_checkpoint=True,

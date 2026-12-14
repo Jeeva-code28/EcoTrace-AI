@@ -550,3 +550,17 @@ def test_strict_entity_scoping_across_compliance_calcs_approvals_and_questionnai
     assert demo_res["questionnaire_questions"] == 500
     assert len(repo.list_questionnaires(company="Infosys (Public Demo)")) == 1
     assert len(repo.list_questionnaires(company="CleanCo")) == 1
+
+    # RetrievalFilters(reporting_period='2024') matches evidence with reporting_year='2024' too
+    q_yr_only, _ = q_svc.add_manual_question(
+        question_text="What are AlphaCo Scope 1 GHG emissions?",
+        category="Environmental",
+        question_id="ALPHA-YR",
+        company="AlphaCo",
+    )
+    yr_run = q_svc.process_questionnaire(
+        q_yr_only,
+        filters=RetrievalFilters(company="AlphaCo", reporting_period="2024"),
+        use_llm=False,
+    )
+    assert yr_run.verified_or_review_count == 1

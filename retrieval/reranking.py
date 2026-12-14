@@ -60,9 +60,13 @@ def rerank_and_deduplicate(
         if filters:
             if filters.company and str(row.get("company") or "").lower() == filters.company.lower():
                 boost += 0.04
+            row_periods = {
+                str(row.get("reporting_year") or "").lower(),
+                str(row.get("reporting_period") or "").lower(),
+            }
             if (
-                filters.reporting_year
-                and str(row.get("reporting_year") or "").lower() == filters.reporting_year.lower()
+                (filters.reporting_year and filters.reporting_year.lower() in row_periods)
+                or (filters.reporting_period and filters.reporting_period.lower() in row_periods)
             ):
                 boost += 0.04
             if filters.facility and str(row.get("facility") or "").lower() == filters.facility.lower():

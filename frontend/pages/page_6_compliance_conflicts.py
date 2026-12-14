@@ -145,7 +145,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     "Explanation": r["rationale"],
                 }
             )
-        st.dataframe(comp_table, use_container_width=True, hide_index=True)
+        st.dataframe(comp_table, width="stretch", hide_index=True)
 
         with st.expander("Inspect Detailed Supporting Evidence per Requirement"):
             sel_rule = st.selectbox("Select BRSR Rule", [r["rule_code"] for r in comp_rows])
@@ -202,7 +202,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     "Resolved Value": c.get("resolved_value") or "-",
                 }
             )
-        st.dataframe(conf_rows, use_container_width=True, hide_index=True)
+        st.dataframe(conf_rows, width="stretch", hide_index=True)
 
         if open_conflicts:
             selected_cid = st.selectbox(
@@ -273,6 +273,6 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     }
                     for a in conflict_approvals
                 ],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )

@@ -28,9 +28,17 @@ _UNIT_TABLE: dict[str, tuple[str, Decimal]] = {
     "litres": ("volume", Decimal("1")),
     "liter": ("volume", Decimal("1")),
     "liters": ("volume", Decimal("1")),
+    "ml": ("volume", Decimal("0.001")),
+    "millilitre": ("volume", Decimal("0.001")),
+    "millilitres": ("volume", Decimal("0.001")),
+    "milliliter": ("volume", Decimal("0.001")),
+    "milliliters": ("volume", Decimal("0.001")),
     "kl": ("volume", Decimal("1000")),
     "m3": ("volume", Decimal("1000")),
-    "ml": ("volume", Decimal("1000000")),
+    "megalitre": ("volume", Decimal("1000000")),
+    "megalitres": ("volume", Decimal("1000000")),
+    "megaliter": ("volume", Decimal("1000000")),
+    "megaliters": ("volume", Decimal("1000000")),
     # Mass (base: kg)
     "g": ("mass", Decimal("0.001")),
     "kg": ("mass", Decimal("1")),
@@ -50,7 +58,11 @@ _UNIT_TABLE: dict[str, tuple[str, Decimal]] = {
 
 
 def normalize_unit_name(unit: str) -> str:
-    return (unit or "").strip().lower().replace(" ", "")
+    cleaned = (unit or "").strip().replace(" ", "")
+    # Preserve SI prefix distinction between Megalitre ("ML") and millilitre ("mL"/"ml")
+    if cleaned == "ML":
+        return "megalitre"
+    return cleaned.lower()
 
 
 def convert_decimal(value: Decimal, from_unit: str, to_unit: str) -> Decimal:

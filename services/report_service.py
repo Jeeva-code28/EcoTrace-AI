@@ -136,7 +136,7 @@ class ReportService:
                 qnr_rows = [r for r in raw_qnr_rows if r.get("answer_status") == "VERIFIED"]
             else:
                 qnr_rows = raw_qnr_rows
-            csv_text = q_svc.export_answers_csv(questionnaire_id)
+            csv_text = q_svc.export_answers_csv(questionnaire_id, approval_scope=approval_scope)
             csv_path = report_dir / f"{report_id}_questionnaire.csv"
             csv_path.write_text(csv_text, encoding="utf-8")
 
@@ -210,13 +210,14 @@ class ReportService:
             md_lines.extend(
                 [
                     "",
-                    "## 5. Questionnaire Coverage Summary",
+                    "## 6. Questionnaire Coverage Summary",
                     f"- Total questions: **{len(qnr_rows)}**",
                     f"- Evidence-backed answers: **{answered}**",
                 ]
             )
 
-        md_lines.extend(["", "## 6. Human Approvals & Governance"])
+        approvals_section = 7 if qnr_rows else 6
+        md_lines.extend(["", f"## {approvals_section}. Human Approvals & Governance"])
         if approvals:
             for ap in approvals[:20]:
                 md_lines.append(
@@ -264,6 +265,7 @@ class ReportService:
             company=company,
             reporting_period=reporting_period,
             questionnaire_id=questionnaire_id,
+            approval_scope=approval_scope,
         )
         xlsx_path = report_dir / f"{report_id}_esg_audit.xlsx"
         xlsx_path.write_bytes(xlsx_bytes)
@@ -302,6 +304,7 @@ class ReportService:
         company: str | None = None,
         reporting_period: str | None = None,
         questionnaire_id: str | None = None,
+        approval_scope: str = "ALL",
     ) -> bytes:
         """Build a multi-sheet auditable Excel (.xlsx) ESG workbook from SQLite records."""
         counts = self.repo.get_dashboard_counts(company=company, reporting_period=reporting_period)
@@ -398,6 +401,8 @@ class ReportService:
         if questionnaire_id:
             q_svc = QuestionnaireService(self.settings, self.db, self.repo, enable_semantic=False)
             q_rows = q_svc.get_questionnaire_answers(questionnaire_id)
+            if approval_scope == "VERIFIED_ONLY":
+                q_rows = [r for r in q_rows if r.get("answer_status") == "VERIFIED"]
             ws_q = wb.create_sheet("Questionnaire_Answers")
             ws_q.append(["Question_ID", "Category", "Question", "Answer", "Status", "Confidence", "Source_Reference"])
             for qr in q_rows:

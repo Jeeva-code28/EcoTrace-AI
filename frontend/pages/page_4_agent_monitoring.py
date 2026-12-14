@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
+import re
 import altair as alt
 import pandas as pd
 import streamlit as st
@@ -130,12 +131,14 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     retries = 1 if auto_retry else 0
 
             if st.form_submit_button("Execute 12-Agent Workflow", type="primary"):
+                rep_val = rep_year.strip() or None
+                year_only = rep_val if (rep_val and re.fullmatch(r"\d{4}", rep_val)) else None
                 with st.spinner("Running 12-agent workflow..."):
                     out = wf_svc.run_workflow(
                         objective=objective,
                         company=company.strip() or None,
-                        reporting_year=rep_year.strip() or None,
-                        reporting_period=rep_year.strip() or None,
+                        reporting_year=year_only,
+                        reporting_period=rep_val,
                         questionnaire_id=qnr_map[qnr_choice],
                         enable_semantic=enable_sem,
                         max_questions=None if max_q == 0 else int(max_q),
@@ -188,11 +191,12 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     if wf_detail["status"] == "FAILED":
         st.error(f"Halted at checkpoint `{wf_detail.get('last_completed_agent')}`: `{wf_detail.get('error_message')}`")
         if st.button("Resume From Last Saved Checkpoint", type="primary"):
+            ckpt_saved = json.loads(wf_detail.get("checkpoint_json") or "{}")
             with st.spinner("Resuming workflow from checkpoint..."):
                 res_out = wf_svc.resume_workflow(
                     selected_wf_id,
-                    questionnaire_id=qnr_map[qnr_choice],
-                    enable_semantic=True,
+                    questionnaire_id=qnr_map[qnr_choice] or ckpt_saved.get("questionnaire_id"),
+                    enable_semantic=enable_sem,
                     max_questions=None if max_q == 0 else int(max_q),
                 )
             st.success(f"Resumed cleanly -> `{res_out.final_status}`!")
@@ -221,7 +225,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 "Errors": r.get("error_message") or "-" if r else "-",
             }
         )
-    st.dataframe(agent_matrix, use_container_width=True, hide_index=True)
+    st.dataframe(agent_matrix, width="stretch", hide_index=True)
 
     c_chart, c_ckpt = st.columns([1.25, 1])
     with c_chart:
@@ -250,7 +254,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 )
                 .properties(height=270)
             )
-            st.altair_chart(chart, use_container_width=True)
+            st.altair_chart(chart, width="stretch")
     with c_ckpt:
         st.subheader("Checkpoint & Recovery History")
         ckpt = json.loads(wf_detail.get("checkpoint_json") or "{}")
@@ -266,7 +270,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     {"Time": ev["created_at"], "Event": ev["event_type"], "Actor": ev["actor"], "Summary": ev["summary"][:75]}
                     for ev in wf_events[:12]
                 ],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
 

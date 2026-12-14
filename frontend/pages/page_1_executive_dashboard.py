@@ -152,22 +152,25 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     )
 
     # Top Action Strip + Context Bar
+    p1_flash = st.session_state.pop("p1_flash_msg", None)
+    if p1_flash:
+        st.success(p1_flash)
     ac1, ac2, ac3, ac4, ac5, ac6 = st.columns([1.4, 1, 1, 1, 1, 1.4])
     with ac1:
-        if st.button("Load Public Demo Dataset", type="primary", use_container_width=True):
+        if st.button("Load Public Demo Dataset", type="primary", width="stretch"):
             with st.spinner("Ingesting public demo documents & 500-question benchmark..."):
                 res = load_public_demo_dataset(settings, db, repo)
             set_active_workspace("Infosys (Public Demo)", "FY 2022-23")
-            st.success(
+            st.session_state["p1_flash_msg"] = (
                 f"Loaded {res['ingested_docs']} new doc(s) ({res['skipped_duplicates']} already present), "
                 f"{res['evidence_added']} evidence record(s), {res['questionnaire_questions']} questions."
             )
             st.rerun()
-    ac2.button("Upload Docs", on_click=_go_to_page, args=("📄  Document Intelligence",), use_container_width=True)
-    ac3.button("Questionnaire", on_click=_go_to_page, args=("📋  Questionnaire Intelligence",), use_container_width=True)
-    ac4.button("Run 12 Agents", on_click=_go_to_page, args=("🤖  Agent Monitoring",), use_container_width=True)
-    ac5.button("Conflicts & BRSR", on_click=_go_to_page, args=("⚖️  Compliance & Conflicts",), use_container_width=True)
-    ac6.button("Audit & Export", on_click=_go_to_page, args=("📑  Audit & Reporting",), use_container_width=True)
+    ac2.button("Upload Docs", on_click=_go_to_page, args=("📄  Document Intelligence",), width="stretch")
+    ac3.button("Questionnaire", on_click=_go_to_page, args=("📋  Questionnaire Intelligence",), width="stretch")
+    ac4.button("Run 12 Agents", on_click=_go_to_page, args=("🤖  Agent Monitoring",), width="stretch")
+    ac5.button("Conflicts & BRSR", on_click=_go_to_page, args=("⚖️  Compliance & Conflicts",), width="stretch")
+    ac6.button("Audit & Export", on_click=_go_to_page, args=("📑  Audit & Reporting",), width="stretch")
 
     # Row 1: Assessment Header & Core Metrics
     total_tco2e = sum(
@@ -273,7 +276,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     )
                     .properties(height=220)
                 )
-                st.altair_chart(chart, use_container_width=True)
+                st.altair_chart(chart, width="stretch")
             else:
                 render_empty_state(
                     "No Emissions Calculated Yet",
@@ -303,7 +306,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     )
                     .properties(height=220)
                 )
-                st.altair_chart(chart_q, use_container_width=True)
+                st.altair_chart(chart_q, width="stretch")
             else:
                 render_empty_state(
                     "No Questionnaire Imported Yet",
@@ -327,7 +330,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         }
                         for w in workflows[:6]
                     ],
-                    use_container_width=True,
+                    width="stretch",
                     hide_index=True,
                 )
             else:

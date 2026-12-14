@@ -73,7 +73,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         st.success(f"Imported **{res.imported_count}** questions into `{res.name}`.")
                         if res.row_errors:
                             st.warning(f"{res.error_count} malformed row(s) flagged:")
-                            st.dataframe([{"Row": e.row_number, "ID": e.question_id, "Error": e.message} for e in res.row_errors], use_container_width=True, hide_index=True)
+                            st.dataframe([{"Row": e.row_number, "ID": e.question_id, "Error": e.message} for e in res.row_errors], width="stretch", hide_index=True)
                     except EcoTraceError as exc:
                         st.error(str(exc))
 
@@ -132,7 +132,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     if active_company and not selected_qnr_obj.get("company"):
         with qc2:
             st.write("")
-            if st.button(f"Assign to {active_company}", use_container_width=True):
+            if st.button(f"Assign to {active_company}", width="stretch"):
                 repo.assign_questionnaire_workspace(selected_qnr_id, active_company, active_period)
                 st.success(f"Assigned `{selected_qnr_obj['name']}` to `{active_company}`.")
                 st.rerun()
@@ -184,42 +184,50 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             st.caption(f"Retrieval scoped strictly to **{active_company}** ({active_period or 'All Periods'}).")
 
         b1, b2, b3 = st.columns([1.3, 1.3, 2.2])
-        if b1.button("Run Questionnaire Auto-Fill", type="primary", use_container_width=True):
+        if b1.button("Run Questionnaire Auto-Fill", type="primary", width="stretch"):
             runner = QuestionnaireService(settings, db, repo, enable_semantic=use_semantic)
             prog = st.progress(0.0, text="Processing questionnaire batches...")
-            res = runner.process_questionnaire(
-                selected_qnr_id,
-                filters=rag_filters,
-                batch_size=int(batch_size),
-                max_questions=None if max_q == 0 else int(max_q),
-                use_llm=use_llm,
-                progress_callback=lambda d, t: prog.progress(d / max(1, t), text=f"Processed {d}/{t}..."),
-            )
-            prog.empty()
-            st.success(
-                f"Processed {res.processed_count} questions via `{res.retrieval_mode}`: "
-                f"{res.verified_or_review_count} grounded (`NEEDS_REVIEW`), {res.insufficient_count} abstained."
-            )
-            st.rerun()
+            try:
+                res = runner.process_questionnaire(
+                    selected_qnr_id,
+                    filters=rag_filters,
+                    batch_size=int(batch_size),
+                    max_questions=None if max_q == 0 else int(max_q),
+                    use_llm=use_llm,
+                    progress_callback=lambda d, t: prog.progress(d / max(1, t), text=f"Processed {d}/{t}..."),
+                )
+                prog.empty()
+                st.success(
+                    f"Processed {res.processed_count} questions via `{res.retrieval_mode}`: "
+                    f"{res.verified_or_review_count} grounded (`NEEDS_REVIEW`), {res.insufficient_count} abstained."
+                )
+                st.rerun()
+            except EcoTraceError as exc:
+                prog.empty()
+                st.error(str(exc))
 
-        if b2.button("Retry Unanswered / Gaps", use_container_width=True):
+        if b2.button("Retry Unanswered / Gaps", width="stretch"):
             runner = QuestionnaireService(settings, db, repo, enable_semantic=use_semantic)
             prog = st.progress(0.0, text="Retrying abstained and unprocessed questions...")
-            res = runner.process_questionnaire(
-                selected_qnr_id,
-                filters=rag_filters,
-                batch_size=int(batch_size),
-                max_questions=None if max_q == 0 else int(max_q),
-                use_llm=use_llm,
-                only_incomplete=True,
-                progress_callback=lambda d, t: prog.progress(d / max(1, t), text=f"Retried {d}/{t}..."),
-            )
-            prog.empty()
-            st.info(
-                f"Retried {res.processed_count} incomplete questions: "
-                f"{res.verified_or_review_count} grounded, {res.insufficient_count} still abstained. Approved answers stayed locked."
-            )
-            st.rerun()
+            try:
+                res = runner.process_questionnaire(
+                    selected_qnr_id,
+                    filters=rag_filters,
+                    batch_size=int(batch_size),
+                    max_questions=None if max_q == 0 else int(max_q),
+                    use_llm=use_llm,
+                    only_incomplete=True,
+                    progress_callback=lambda d, t: prog.progress(d / max(1, t), text=f"Retried {d}/{t}..."),
+                )
+                prog.empty()
+                st.info(
+                    f"Retried {res.processed_count} incomplete questions: "
+                    f"{res.verified_or_review_count} grounded, {res.insufficient_count} still abstained. Approved answers stayed locked."
+                )
+                st.rerun()
+            except EcoTraceError as exc:
+                prog.empty()
+                st.error(str(exc))
 
         b3.caption("Note: `INSUFFICIENT_EVIDENCE` indicates no matching uploaded source; `MISSING_DISCLOSURE` indicates an evaluated disclosure gap. Only citation-checked, human-approved answers become `VERIFIED`.")
 
@@ -285,7 +293,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 "Review Action": _review_action_label(st_val, bool(r.get("is_locked"))),
             }
         )
-    st.dataframe(table_data, use_container_width=True, hide_index=True)
+    st.dataframe(table_data, width="stretch", hide_index=True)
 
     # Human Review, Citation Viewer, Edit & Bulk Approval
     answered_only = [r for r in filtered if r.get("answer_id")]
@@ -316,6 +324,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     value=chosen.get("answer_text") or "",
                     height=105,
                     disabled=bool(chosen.get("is_locked")),
+                    key=f"edit_ans_{chosen['answer_id']}",
                 )
                 rc1, rc2 = st.columns(2)
                 reviewer = rc1.text_input("Reviewer Name", value="Lead ESG Reviewer")
@@ -366,7 +375,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 min_conf = st.slider("Minimum Confidence", 0.30, 0.95, 0.55, 0.05)
                 b_rev = st.text_input("Bulk Reviewer", value="Lead ESG Reviewer")
                 b_rat = st.text_input("Bulk Approval Note", value="Citation-verified batch sign-off.")
-                if st.button("Bulk Approve Eligible", type="primary", use_container_width=True):
+                if st.button("Bulk Approve Eligible", type="primary", width="stretch"):
                     try:
                         res_b = ver_svc.bulk_approve_eligible_answers(
                             questionnaire_id=selected_qnr_id,
@@ -385,12 +394,12 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
         data=q_svc.export_answers_csv(selected_qnr_id).encode("utf-8"),
         file_name=f"{selected_qnr_id}_answers.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
     ex2.download_button(
         "Export Questionnaire (Excel .xlsx)",
         data=q_svc.export_answers_xlsx(selected_qnr_id),
         file_name=f"{selected_qnr_id}_answers.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True,
+        width="stretch",
     )

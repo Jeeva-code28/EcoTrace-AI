@@ -315,6 +315,15 @@ class QuestionnaireService:
                     """,
                     (qnr_id, q.question_id, q.category, q.question_text, q.expected_unit, q.mapped_metric, q.framework_indicator),
                 )
+                conn.execute(
+                    """
+                    UPDATE questionnaires
+                    SET total_questions = (SELECT COUNT(*) FROM questions WHERE questionnaire_id = ?),
+                        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    WHERE questionnaire_id = ?;
+                    """,
+                    (qnr_id, qnr_id),
+                )
         return qnr_id, q
 
     def process_questionnaire(
@@ -505,10 +514,12 @@ class QuestionnaireService:
                         confidence=0.0,
                         status="INSUFFICIENT_EVIDENCE",
                     )
-                answer_text = llm_res.parsed.answer_text
                 valid_cited = [eid for eid in llm_res.parsed.cited_evidence_ids if eid in ev_ids]
                 if valid_cited:
                     ev_ids = valid_cited
+                    answer_text = llm_res.parsed.answer_text
+                elif not llm_res.parsed.cited_evidence_ids:
+                    answer_text = llm_res.parsed.answer_text
 
         if not answer_text:
             snippet = " ".join(str(top.row.get("source_text") or "").split())[:650]
@@ -571,9 +582,11 @@ class QuestionnaireService:
             rows = conn.execute(sql, (questionnaire_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def export_answers_csv(self, questionnaire_id: str) -> str:
+    def export_answers_csv(self, questionnaire_id: str, *, approval_scope: str = "ALL") -> str:
         """Export answered questionnaire safely with formula-injection neutralization."""
         rows = self.get_questionnaire_answers(questionnaire_id)
+        if approval_scope == "VERIFIED_ONLY":
+            rows = [r for r in rows if r.get("answer_status") == "VERIFIED"]
         output = io.StringIO()
         fieldnames = [
             "question_id",
@@ -592,7 +605,7 @@ class QuestionnaireService:
             "reporting_period",
             "retrieval_mode",
         ]
-        writer = csv.DictWriter(output, fieldnames=fieldnames)
+        writer = csv.DictWriter(output, fieldnames=fieldnames, lineterminator="\n")
         writer.writeheader()
         for row in rows:
             retrieval_info = json.loads(row.get("retrieval_info_json") or "{}")
@@ -620,9 +633,11 @@ class QuestionnaireService:
             )
         return output.getvalue()
 
-    def export_answers_xlsx(self, questionnaire_id: str) -> bytes:
+    def export_answers_xlsx(self, questionnaire_id: str, *, approval_scope: str = "ALL") -> bytes:
         """Export answered questionnaire as an Excel (.xlsx) workbook with formula neutralization."""
         rows = self.get_questionnaire_answers(questionnaire_id)
+        if approval_scope == "VERIFIED_ONLY":
+            rows = [r for r in rows if r.get("answer_status") == "VERIFIED"]
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "ESG_Questionnaire"

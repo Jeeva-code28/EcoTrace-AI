@@ -27,6 +27,7 @@ def set_active_workspace(company: str | None, reporting_period: str | None = Non
     st.session_state["active_period"] = (
         reporting_period.strip() if reporting_period and reporting_period.strip() else None
     )
+    st.session_state["_ws_programmatic_sync"] = True
 
 
 def _safe_remove_uploaded_files(settings: Settings, file_paths: list[str]) -> None:
@@ -106,10 +107,13 @@ def render_sidebar_workspace(settings: Settings, repo: EcoTraceRepository) -> tu
     if cur_company and cur_company not in companies:
         cur_company = None
         cur_period = None
-        set_active_workspace(None, None)
+        st.session_state["active_company"] = None
+        st.session_state["active_period"] = None
 
     comp_options = [ALL_WORKSPACES_LABEL] + companies
-    comp_idx = comp_options.index(cur_company) if cur_company in comp_options else 0
+    prog_sync = bool(st.session_state.pop("_ws_programmatic_sync", False))
+    if prog_sync or "sidebar_ws_entity" not in st.session_state or st.session_state.get("sidebar_ws_entity") not in comp_options:
+        st.session_state["sidebar_ws_entity"] = cur_company if cur_company in comp_options else ALL_WORKSPACES_LABEL
 
     st.markdown(
         "<div style='font-size:0.78rem;font-weight:700;color:#8ED6A3;text-transform:uppercase;"
@@ -119,7 +123,6 @@ def render_sidebar_workspace(settings: Settings, repo: EcoTraceRepository) -> tu
     chosen_comp = st.selectbox(
         "Active Entity",
         comp_options,
-        index=comp_idx,
         key="sidebar_ws_entity",
     )
     next_company = None if chosen_comp == ALL_WORKSPACES_LABEL else chosen_comp
@@ -135,15 +138,16 @@ def render_sidebar_workspace(settings: Settings, repo: EcoTraceRepository) -> tu
     per_options = [ALL_PERIODS_LABEL] + periods
     if cur_period not in per_options:
         cur_period = None
-    per_idx = per_options.index(cur_period) if cur_period in per_options else 0
+    if prog_sync or "sidebar_ws_period" not in st.session_state or st.session_state.get("sidebar_ws_period") not in per_options:
+        st.session_state["sidebar_ws_period"] = cur_period if cur_period in per_options else ALL_PERIODS_LABEL
     chosen_per = st.selectbox(
         "Reporting Period",
         per_options,
-        index=per_idx,
         key="sidebar_ws_period",
     )
     next_period = None if chosen_per == ALL_PERIODS_LABEL else chosen_per
-    set_active_workspace(next_company, next_period)
+    st.session_state["active_company"] = next_company
+    st.session_state["active_period"] = next_period
 
     with st.expander("Workspace Controls", expanded=False):
         if next_company:
@@ -152,7 +156,7 @@ def render_sidebar_workspace(settings: Settings, repo: EcoTraceRepository) -> tu
                 value=False,
                 key="confirm_clear_entity_ws",
             )
-            if st.button("Clear Active Entity", use_container_width=True, disabled=not confirm_ent):
+            if st.button("Clear Active Entity", width="stretch", disabled=not confirm_ent):
                 res = repo.delete_company_workspace(next_company, next_period)
                 _safe_remove_uploaded_files(settings, res["removed_file_paths"])
                 set_active_workspace(None, None)
@@ -165,7 +169,7 @@ def render_sidebar_workspace(settings: Settings, repo: EcoTraceRepository) -> tu
             value=False,
             key="confirm_reset_all_ws",
         )
-        if st.button("Start Fresh (Reset All Data)", use_container_width=True, disabled=not confirm_all):
+        if st.button("Start Fresh (Reset All Data)", width="stretch", disabled=not confirm_all):
             res = repo.reset_operational_workspace()
             _safe_remove_uploaded_files(settings, res["removed_file_paths"])
             _clear_directory_preserve_gitkeep(settings.uploads_dir)

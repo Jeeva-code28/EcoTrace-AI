@@ -73,11 +73,20 @@ class OrchestratorAgent(BaseAgent):
             completed_sequence = list(cp.get("completed_agents", []))
             resumed_from = wf_row["last_completed_agent"]
             ctx.artifacts.update(cp.get("artifacts", {}))
+            if not payload.questionnaire_id and not ctx.questionnaire_id and cp.get("questionnaire_id"):
+                ctx.questionnaire_id = cp.get("questionnaire_id")
+            if not ctx.reporting_year and cp.get("reporting_year"):
+                ctx.reporting_year = cp.get("reporting_year")
             self._update_workflow_row(
                 ctx,
                 status=AgentStatus.RUNNING.value,
                 last_completed=resumed_from,
-                checkpoint={"completed_agents": completed_sequence, "artifacts": ctx.artifacts},
+                checkpoint={
+                    "completed_agents": completed_sequence,
+                    "artifacts": ctx.artifacts,
+                    "questionnaire_id": payload.questionnaire_id or ctx.questionnaire_id,
+                    "reporting_year": ctx.reporting_year,
+                },
                 error_message=None,
             )
             ctx.repo.log_audit_event(
@@ -99,7 +108,12 @@ class OrchestratorAgent(BaseAgent):
                     company=ctx.company,
                     reporting_period=ctx.reporting_period or ctx.reporting_year,
                     status=AgentStatus.RUNNING.value,
-                    checkpoint={"completed_agents": [], "artifacts": {}},
+                    checkpoint={
+                        "completed_agents": [],
+                        "artifacts": {},
+                        "questionnaire_id": payload.questionnaire_id or ctx.questionnaire_id,
+                        "reporting_year": ctx.reporting_year,
+                    },
                 )
             )
             ctx.repo.log_audit_event(
@@ -152,7 +166,12 @@ class OrchestratorAgent(BaseAgent):
                     ctx,
                     status=AgentStatus.RUNNING.value,
                     last_completed=aid,
-                    checkpoint={"completed_agents": completed_sequence, "artifacts": ctx.artifacts},
+                    checkpoint={
+                        "completed_agents": completed_sequence,
+                        "artifacts": ctx.artifacts,
+                        "questionnaire_id": payload.questionnaire_id or ctx.questionnaire_id,
+                        "reporting_year": ctx.reporting_year,
+                    },
                     error_message=None,
                 )
                 continue
@@ -173,7 +192,12 @@ class OrchestratorAgent(BaseAgent):
                     ctx,
                     status=AgentStatus.RUNNING.value,
                     last_completed=aid,
-                    checkpoint={"completed_agents": completed_sequence, "artifacts": ctx.artifacts},
+                    checkpoint={
+                        "completed_agents": completed_sequence,
+                        "artifacts": ctx.artifacts,
+                        "questionnaire_id": payload.questionnaire_id or ctx.questionnaire_id,
+                        "reporting_year": ctx.reporting_year,
+                    },
                     error_message=None,
                 )
                 ctx.repo.log_audit_event(
@@ -194,7 +218,12 @@ class OrchestratorAgent(BaseAgent):
                     ctx,
                     status=AgentStatus.FAILED.value,
                     last_completed=true_last,
-                    checkpoint={"completed_agents": completed_sequence, "artifacts": ctx.artifacts},
+                    checkpoint={
+                        "completed_agents": completed_sequence,
+                        "artifacts": ctx.artifacts,
+                        "questionnaire_id": payload.questionnaire_id or ctx.questionnaire_id,
+                        "reporting_year": ctx.reporting_year,
+                    },
                     error_message=result.error_message,
                 )
                 ctx.repo.log_audit_event(

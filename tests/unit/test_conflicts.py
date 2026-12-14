@@ -244,3 +244,26 @@ def test_citation_gated_approval_edit_bulk_and_xlsx_export(tmp_path: Path) -> No
         set(wb_r.sheetnames)
     )
     wb_r.close()
+
+    # VERIFIED_ONLY report scope filters CSV & XLSX questionnaire rows too
+    rep_verified = rep_svc.generate_esg_report(
+        company="Demo",
+        questionnaire_id=qnr.questionnaire_id,
+        approval_scope="VERIFIED_ONLY",
+    )
+    assert rep_verified.csv_path is not None
+    csv_lines = rep_verified.csv_path.read_text(encoding="utf-8").splitlines()
+    assert len(csv_lines) == 2  # header + 1 VERIFIED row (a_good)
+    wb_ver = openpyxl.load_workbook(rep_verified.xlsx_path)
+    assert wb_ver["Questionnaire_Answers"].max_row == 2
+    wb_ver.close()
+
+    # Adding manual question to existing questionnaire updates total_questions
+    q_svc.add_manual_question(
+        question_text="What is total water discharge?",
+        category="Environmental",
+        question_id="Q3",
+        questionnaire_id=qnr.questionnaire_id,
+    )
+    qnr_meta = next(q for q in repo.list_questionnaires() if q["questionnaire_id"] == qnr.questionnaire_id)
+    assert int(qnr_meta["total_questions"]) == 3

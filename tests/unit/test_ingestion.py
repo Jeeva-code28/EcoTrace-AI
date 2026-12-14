@@ -159,3 +159,17 @@ def test_missing_documents_raise_extraction_error(tmp_path: Path) -> None:
         extract_excel(tmp_path / "does_not_exist.xlsx")
     with pytest.raises(ExtractionError):
         extract_word(tmp_path / "does_not_exist.docx")
+
+
+def test_excel_percentage_unit_detection(tmp_path: Path) -> None:
+    xlsx_path = tmp_path / "pct_test.xlsx"
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Metric", "Share (%)"])
+    ws.append(["Renewable Share", "42%"])
+    wb.save(xlsx_path)
+
+    res = extract_excel(xlsx_path)
+    val_cells = [c for c in res.sheets[0].cells if c.cell_reference == "B2"]
+    assert len(val_cells) == 1
+    assert val_cells[0].detected_unit == "%"

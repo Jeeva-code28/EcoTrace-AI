@@ -12,7 +12,7 @@ import openpyxl
 from core.exceptions import ExtractionError
 
 _UNIT_PATTERN = re.compile(
-    r"\b(tco2e|kgco2e|mtco2e|mwh|kwh|gwh|gj|tj|mj|kl|m3|litres|liters|tonnes|mt|kg|%|inr|usd|hours|fte)\b",
+    r"(\b(?:tco2e|kgco2e|mtco2e|mwh|kwh|gwh|gj|tj|mj|kl|ml|m3|litres|liters|tonnes|mt|kg|inr|usd|hours|fte)\b|%)",
     re.IGNORECASE,
 )
 

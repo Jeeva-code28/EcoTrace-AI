@@ -37,7 +37,7 @@ _SCOPE_LABEL_PATTERN = re.compile(r"\bscope\s*[123]\b", re.IGNORECASE)
 
 _NUMBER_UNIT_PATTERN = re.compile(
     r"(?<![\d.])([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*"
-    r"(tco2e|kgco2e|mtco2e|mwh|kwh|gwh|gj|tj|mj|kl|m3|litres|liters|tonnes|mt|kg|%|inr|usd|hours|fte)?",
+    r"(?:(\b(?:tco2e|kgco2e|mtco2e|mwh|kwh|gwh|gj|tj|mj|kl|ml|m3|litres|liters|tonnes|mt|kg|inr|usd|hours|fte)\b|%))?",
     re.IGNORECASE,
 )
 

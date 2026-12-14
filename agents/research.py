@@ -82,9 +82,13 @@ class ResearchAgent(BaseAgent):
                 if (e.get("company") or "").strip().lower() == payload.company.strip().lower()
             ]
         if payload.reporting_year:
+            yr_target = str(payload.reporting_year).strip().lower()
             ev_rows = [
                 e for e in ev_rows
-                if str(e.get("reporting_year") or "").strip() == str(payload.reporting_year).strip()
+                if yr_target in {
+                    str(e.get("reporting_year") or "").strip().lower(),
+                    str(e.get("reporting_period") or "").strip().lower(),
+                }
             ]
 
         present_haystack = [

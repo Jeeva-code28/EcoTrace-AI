@@ -57,7 +57,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
         approval_scope = "VERIFIED_ONLY" if approval_choice.startswith("Verified") else "ALL"
 
         b1, b2 = st.columns([1.4, 2.6])
-        if b1.button("Generate Final ESG Report", type="primary", use_container_width=True):
+        if b1.button("Generate Final ESG Report", type="primary", width="stretch"):
             files = rep_svc.generate_esg_report(
                 company=company.strip() or None,
                 reporting_period=period.strip() or None,
@@ -84,21 +84,21 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 data=rep_bundle["md"].encode("utf-8"),
                 file_name=f"{rep_bundle['report_id']}_esg_report.md",
                 mime="text/markdown",
-                use_container_width=True,
+                width="stretch",
             )
             dc2.download_button(
                 "Download Printable HTML",
                 data=rep_bundle["html"].encode("utf-8"),
                 file_name=f"{rep_bundle['report_id']}_esg_report.html",
                 mime="text/html",
-                use_container_width=True,
+                width="stretch",
             )
             dc3.download_button(
                 "Download Audit Workbook (.xlsx)",
                 data=rep_bundle["xlsx"],
                 file_name=f"{rep_bundle['report_id']}_esg_audit.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
+                width="stretch",
             )
             if rep_bundle.get("csv"):
                 dc4.download_button(
@@ -106,7 +106,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     data=rep_bundle["csv"].encode("utf-8"),
                     file_name=f"{rep_bundle['report_id']}_questionnaire.csv",
                     mime="text/csv",
-                    use_container_width=True,
+                    width="stretch",
                 )
 
             with st.expander("Live Report Preview (Before Export)", expanded=False):
@@ -130,7 +130,9 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
         if selected_qid:
             q_rows = [r for r in q_svc.get_questionnaire_answers(selected_qid) if r.get("answer_id")]
             if q_rows:
-                approvals_by_target = {a["target_id"]: a for a in approvals}
+                approvals_by_target: dict[str, dict] = {}
+                for a in approvals:
+                    approvals_by_target.setdefault(a["target_id"], a)
                 calc_summary = (
                     f"{calcs[0]['calculation_id']} ({calcs[0]['scope']}: {calcs[0].get('output_tco2e') or 'N/A'} tCO2e)"
                     if calcs
@@ -158,7 +160,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         }
                     )
                 paged_lin, _, _ = paginate_items(lineage_rows, 15, "lineage_tbl")
-                st.dataframe(paged_lin, use_container_width=True, hide_index=True)
+                st.dataframe(paged_lin, width="stretch", hide_index=True)
 
                 chosen_q = st.selectbox("Drill Down Into Complete Question Lineage", [r["question_id"] for r in q_rows])
                 row = next(r for r in q_rows if r["question_id"] == chosen_q)
@@ -207,7 +209,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     }
                     for h in rep_hist
                 ],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
         else:
@@ -229,7 +231,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     }
                     for a in approvals
                 ],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
         else:
@@ -251,7 +253,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     }
                     for e in paged_ev
                 ],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
         else:
@@ -276,7 +278,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                     }
                     for r in paged_runs
                 ],
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
         else:

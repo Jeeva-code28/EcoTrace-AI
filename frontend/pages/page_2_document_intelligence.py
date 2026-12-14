@@ -76,7 +76,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         "Duplicate Check": f"Duplicate of {dup['original_filename']} ({dup['document_id']})" if dup else "Ready to extract",
                     }
                 )
-            st.dataframe(preview_rows, use_container_width=True, hide_index=True)
+            st.dataframe(preview_rows, width="stretch", hide_index=True)
 
         c1, c2, c3 = st.columns(3)
         company = c1.text_input("Company Name (optional)", value=active_company or "", placeholder="e.g., Infosys Limited")
@@ -123,6 +123,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                         company.strip(),
                         rep_period.strip() or rep_year.strip() or None,
                     )
+                    active_company, active_period = get_active_workspace()
 
     docs = repo.list_documents(company=active_company, reporting_period=active_period)
     if not docs:
@@ -185,7 +186,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             }
             for d in paged_docs
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
@@ -226,7 +227,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             with di2:
                 st.markdown(status_badge_html(doc_row["extraction_status"]), unsafe_allow_html=True)
                 st.caption(f"Stored evidence records: {ev_counts_by_doc.get(inspect_doc_id, 0)}")
-                if st.button("Reprocess Document", key=f"reproc_{inspect_doc_id}", use_container_width=True):
+                if st.button("Reprocess Document", key=f"reproc_{inspect_doc_id}", width="stretch"):
                     try:
                         res_re = doc_svc.reprocess_document(inspect_doc_id)
                         st.success(f"Reprocessed (`{res_re.extraction_status}`) -> {res_re.evidence_count} evidence record(s).")
@@ -273,14 +274,14 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 "Reporting Year": v.reporting_year or v.reporting_period or "-",
                 "Facility": v.facility or v.organisational_boundary or "-",
                 "Source Document": v.source_document,
-                "Page": v.page_number if v.page_number is not None else "-",
+                "Page": str(v.page_number) if v.page_number is not None else "-",
                 "Excel Sheet / Cell": f"{v.sheet_name} ! {v.cell_reference}" if v.sheet_name else (v.cell_reference or "-"),
                 "Confidence": v.extraction_confidence,
                 "Method": v.extraction_method,
             }
             for v in paged_views
         ],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
     )
 
