@@ -242,7 +242,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
                 reviewer = rc2.text_input("Reviewer Name", value="Sustainability Controller")
                 decision = rc3.selectbox(
                     "Governance Action",
-                    ["RESOLVED", "COMPARABILITY_MISMATCH", "REQUEST_ADDITIONAL_EVIDENCE", "ESCALATED"],
+                    ["RESOLVED", "COMPARABILITY_MISMATCH", "FALSE_POSITIVE", "REQUEST_ADDITIONAL_EVIDENCE", "ESCALATED"],
                 )
                 rationale = st.text_input("Reviewer Comments / Justification", placeholder="Explain why one source is authoritative or why additional evidence / mismatch is flagged.")
                 if st.form_submit_button("Commit Human Resolution", type="primary"):

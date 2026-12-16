@@ -223,6 +223,48 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
     with m5:
         render_kpi_card("Calculated Emissions", f"{total_tco2e:,.2f} tCO2e", f"{sum(1 for c in calcs if c['status']=='CALCULATED')} verified run(s)")
 
+    # Row 2b: Phase 8 Honest Quality & Validation Telemetry
+    with st.expander("Quality & Validation Telemetry (Live SQLite Metrics)", expanded=True):
+        v1, v2, v3, v4, v5 = st.columns(5)
+        with v1:
+            render_kpi_card(
+                "Questions Mapped",
+                f"{eval_summary.mapped_count}/{eval_summary.total_questions}",
+                "Canonical ESG metric mapped",
+                PALETTE["navy"],
+            )
+        with v2:
+            render_kpi_card(
+                "Verified / Total Qs",
+                f"{eval_summary.verified_count}/{eval_summary.total_questions}",
+                f"Unsupported/abstained: {eval_summary.unsupported_count}",
+                PALETTE["forest"],
+            )
+        with v3:
+            fp_val = f"{eval_summary.false_positive_conflict_rate_pct}%" if eval_summary.false_positive_conflict_rate_pct is not None else "NOT EVALUATED"
+            render_kpi_card(
+                "False-Positive Conflicts",
+                fp_val,
+                f"Across {eval_summary.total_conflicts} flagged conflict(s)",
+                "#D97706" if (eval_summary.false_positive_conflict_rate_pct or 0) > 0 else PALETTE["forest"],
+            )
+        with v4:
+            cv_val = f"{eval_summary.calculation_validation_rate_pct}%" if eval_summary.calculation_validation_rate_pct is not None else "NOT EVALUATED"
+            render_kpi_card(
+                "Calculation Validation",
+                cv_val,
+                f"{eval_summary.total_calculations} Decimal run(s) checked",
+                PALETTE["forest"],
+            )
+        with v5:
+            ag_val = f"{eval_summary.agent_success_rate_pct}%" if eval_summary.agent_success_rate_pct is not None else "NOT EVALUATED"
+            render_kpi_card(
+                "Agent Execution Rate",
+                ag_val,
+                f"{eval_summary.agent_runs_executed} non-skipped agent run(s)",
+                PALETTE["navy"],
+            )
+
     # Row 3: Environmental, Social & Governance Pillar Summaries (Live SQLite counts)
     ev_by_cat = Counter((e.get("metric_category") or "General ESG") for e in ev_filtered)
     q_by_cat = Counter((q.get("category") or "General ESG") for q in latest_answers)

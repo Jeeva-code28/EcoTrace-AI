@@ -119,11 +119,11 @@ class WebSearchAgent(BaseAgent):
             WebSearchOutput(
                 results=collected,
                 capability_available=True,
-                skipped=False,
+                skipped=bool(error_msg and not collected),
                 error_message=error_msg,
                 summary=(
-                    f"Web search failed ({error_msg}); 0 results returned."
-                    if error_msg
+                    f"Web search skipped after provider error ({error_msg}); 0 results returned."
+                    if error_msg and not collected
                     else f"Found {len(collected)} unique public URL(s)."
                 ),
             ),

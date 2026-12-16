@@ -21,6 +21,7 @@ class ESGMappingItem(BaseModel):
     confidence: float
     method: str
     ambiguous: bool = False
+    explanation: str = ""
 
 
 class ESGMappingOutput(BaseModel):
@@ -129,6 +130,7 @@ class ESGMappingAgent(BaseAgent):
                                 confidence=res.confidence,
                                 method=res.method,
                                 ambiguous=res.ambiguous,
+                                explanation=res.explanation,
                             )
                         )
 

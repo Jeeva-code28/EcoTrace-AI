@@ -109,7 +109,7 @@ class KeywordRetriever:
             SELECT e.*, bm25(evidence_fts) AS bm25_rank
             FROM evidence_fts
             JOIN evidence e ON e.rowid = evidence_fts.rowid
-            WHERE evidence_fts MATCH ? {filter_sql}
+            WHERE evidence_fts MATCH ? AND e.is_duplicate = 0 {filter_sql}
             ORDER BY bm25_rank ASC
             LIMIT ?;
         """

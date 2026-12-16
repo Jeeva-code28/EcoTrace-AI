@@ -18,6 +18,7 @@ class VerificationOutput(BaseModel):
     citations_passed: int
     citations_failed: int
     conflicts_detected: int
+    calculations_checked: int = 0
     calculations_reproducible: int = 0
     failed_details: list[dict] = Field(default_factory=list)
     summary: str
@@ -55,35 +56,51 @@ class VerificationAgent(BaseAgent):
                 "failed_details": [],
             }
 
-        # Verify reproducibility of any calculations executed in this workflow
+        # Verify reproducibility of calculations executed in this workflow (and scoped company runs)
         reproducible = 0
         with ctx.db.transaction() as conn:
-            calcs = [
-                dict(r)
-                for r in conn.execute(
-                    "SELECT * FROM calculations WHERE workflow_run_id = ? AND status = 'CALCULATED';",
-                    (ctx.workflow_run_id,),
-                ).fetchall()
-            ]
+            if ctx.company:
+                calcs = [
+                    dict(r)
+                    for r in conn.execute(
+                        """
+                        SELECT * FROM calculations
+                        WHERE status = 'CALCULATED'
+                          AND (workflow_run_id = ? OR (workflow_run_id IS NULL AND LOWER(COALESCE(company, '')) = LOWER(?)));
+                        """,
+                        (ctx.workflow_run_id, ctx.company),
+                    ).fetchall()
+                ]
+            else:
+                calcs = [
+                    dict(r)
+                    for r in conn.execute(
+                        "SELECT * FROM calculations WHERE workflow_run_id = ? AND status = 'CALCULATED';",
+                        (ctx.workflow_run_id,),
+                    ).fetchall()
+                ]
         if calcs:
             factor_repo = FactorRepository(ctx.db, ctx.repo)
             calculator = EmissionsCalculator(factor_repo)
             factors_by_id = {f["factor_id"]: f for f in factor_repo.list_factors()}
             for c in calcs:
                 f_row = factors_by_id.get(c.get("factor_id") or "")
-                recheck = calculator.calculate(
-                    scope=c["scope"],
-                    activity_name=c["activity_name"],
-                    activity_value=c["activity_value"],
-                    activity_unit=c["original_unit"],
-                    factor_code=f_row["factor_code"] if f_row else None,
-                    methodology=c["methodology"],
-                    organisational_boundary=c.get("organisational_boundary"),
-                    reporting_year=c.get("reporting_year"),
-                    contractual_instrument="recheck" if c["methodology"] == "market-based" else None,
-                )
-                if recheck.output_tco2e == c.get("output_tco2e"):
-                    reproducible += 1
+                try:
+                    recheck = calculator.calculate(
+                        scope=c["scope"],
+                        activity_name=c["activity_name"],
+                        activity_value=c["activity_value"],
+                        activity_unit=c["original_unit"],
+                        factor_code=f_row["factor_code"] if f_row else None,
+                        methodology=c["methodology"],
+                        organisational_boundary=c.get("organisational_boundary"),
+                        reporting_year=c.get("reporting_year"),
+                        contractual_instrument="recheck" if c["methodology"] == "market-based" else None,
+                    )
+                    if recheck.output_tco2e == c.get("output_tco2e"):
+                        reproducible += 1
+                except Exception:
+                    continue
 
         summary = (
             f"Verified {stats['checked_answers']} answer(s) "
@@ -97,6 +114,7 @@ class VerificationAgent(BaseAgent):
                 citations_passed=stats["citations_passed"],
                 citations_failed=stats["citations_failed"],
                 conflicts_detected=stats["conflicts_detected"],
+                calculations_checked=len(calcs),
                 calculations_reproducible=reproducible,
                 failed_details=stats.get("failed_details", [])[:20],
                 summary=summary,

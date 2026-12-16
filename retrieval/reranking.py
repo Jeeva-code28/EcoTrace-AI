@@ -49,10 +49,15 @@ def rerank_and_deduplicate(
             boost -= 0.05
 
         if expected_metric and row.get("metric_name"):
-            if expected_metric.lower() in str(row["metric_name"]).lower() or str(
-                row["metric_name"]
-            ).lower() in expected_metric.lower():
+            exp_l = expected_metric.lower()
+            row_m_l = str(row["metric_name"]).lower()
+            if exp_l in row_m_l or row_m_l in exp_l:
                 boost += 0.12
+            else:
+                exp_stems = {w[:5] for w in exp_l.split() if len(w) >= 5}
+                row_stems = {w[:5] for w in row_m_l.split() if len(w) >= 5}
+                if exp_stems & row_stems:
+                    boost += 0.08
 
         if row.get("value_numeric") is not None:
             boost += 0.06

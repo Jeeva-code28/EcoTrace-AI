@@ -162,7 +162,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
         st.subheader("Batched Hybrid RAG Execution & Retry")
         c1, c2, c3, c4 = st.columns(4)
         batch_size = c1.number_input("Batch Size", min_value=10, max_value=100, value=35, step=5)
-        max_q = c2.number_input("Max Questions (0 = All)", min_value=0, max_value=1000, value=50, step=25)
+        max_q = c2.number_input("Max Questions (0 = All)", min_value=0, max_value=1000, value=0, step=25)
         use_semantic = c3.checkbox("FastEmbed Semantic Search", value=True)
         use_llm = c4.checkbox(
             "Gemini Grounded Synthesis",

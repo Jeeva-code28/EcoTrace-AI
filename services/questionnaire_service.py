@@ -375,6 +375,9 @@ class QuestionnaireService:
         for start_idx in range(0, total, max(1, batch_size)):
             batch = questions[start_idx : start_idx + max(1, batch_size)]
             batch_count += 1
+            if self.enable_semantic and self.retriever.embeddings.is_available:
+                map_inputs = [f"{q.get('metric_name') or ''} {q['question_text']}".strip() for q in batch]
+                self.retriever.embeddings.embed_texts(map_inputs, batch_size=32)
             for offset, q in enumerate(batch, start=1):
                 mapping = self.mapper.map_question(
                     q["question_text"],
@@ -434,10 +437,11 @@ class QuestionnaireService:
         use_llm: bool,
     ) -> AnswerRecord:
         # Strict abstention threshold + specific metric term check to prevent false positives
-        metric_focus = str(q.get("metric_name") or "").lower()
+        metric_focus = str(q.get("metric_name") or mapped_metric or "").lower()
         generic_words = {
             "total", "number", "average", "emissions", "gas", "greenhouse", "consumption",
-            "energy", "water", "esg", "board", "matters", "and", "or", "for", "the", "of", "on", "in",
+            "energy", "water", "esg", "board", "matters", "and", "or", "for", "the", "of",
+            "on", "in", "by", "to", "with", "from", "rate", "share", "percentage", "reported",
         }
         focus_tokens = [
             tok for tok in metric_focus.replace("-", " ").split()
@@ -452,7 +456,10 @@ class QuestionnaireService:
                 ev_haystack = (
                     f"{c.row.get('metric_name') or ''} {c.row.get('source_text') or ''}"
                 ).lower()
-                if not any(ft in ev_haystack for ft in focus_tokens):
+                if not any(
+                    (ft in ev_haystack or (len(ft) >= 5 and ft[:5] in ev_haystack))
+                    for ft in focus_tokens
+                ):
                     continue
             filtered_hits.append(c)
 

@@ -32,14 +32,47 @@ def _parse_decimal(val: Any) -> Decimal | None:
         return None
 
 
+_EXCLUDED_CONFLICT_METHODS: tuple[str, ...] = (
+    "uncached_formula",
+    "ocr_unavailable",
+    "pdf_rasterizer_unavailable",
+    "pypdf_error",
+    "openpyxl_table_row",
+)
+_STRUCTURED_METHODS: frozenset[str] = frozenset(
+    {
+        "openpyxl_literal_value",
+        "openpyxl_cached_value_available",
+        "python_docx_table",
+        "pypdf_table_row",
+    }
+)
+
+
+def _is_unreliable_extraction(ev: dict[str, Any]) -> bool:
+    method = str(ev.get("extraction_method") or "").lower()
+    if any(marker in method for marker in _EXCLUDED_CONFLICT_METHODS):
+        return True
+    raw_val = str(ev.get("value_raw") or "").lower()
+    if "uncached" in raw_val or "unreadable" in raw_val:
+        return True
+    return False
+
+
 def classify_evidence_pair(ev_a: dict[str, Any], ev_b: dict[str, Any]) -> str | None:
     """Classify conflict between two evidence records of the same metric, or None if consistent."""
     if ev_a["evidence_id"] == ev_b["evidence_id"]:
         return None
 
+    # Ignore uncached formulas, OCR errors, and table-summary rows so extraction noise never creates false conflicts
+    if _is_unreliable_extraction(ev_a) or _is_unreliable_extraction(ev_b):
+        return None
+
     # 1. Duplicate evidence
     if ev_a.get("content_hash") and ev_a["content_hash"] == ev_b.get("content_hash"):
         return "DUPLICATE_EVIDENCE"
+
+    same_document = bool(ev_a.get("document_id") and ev_a.get("document_id") == ev_b.get("document_id"))
 
     # 2. Boundary / facility mismatch
     b_a = (ev_a.get("organisational_boundary") or ev_a.get("facility") or "").strip().lower()
@@ -59,28 +92,49 @@ def classify_evidence_pair(ev_a: dict[str, Any], ev_b: dict[str, Any]) -> str | 
     if basis_a and basis_b and basis_a != basis_b:
         return "ACTUAL_ESTIMATED_MISMATCH"
 
-    # 5. Unit & numeric comparison
+    # 5. Unit & numeric comparison (with noise guards against page numbers & disparate sub-metrics)
     num_a = _parse_decimal(ev_a.get("value_numeric"))
     num_b = _parse_decimal(ev_b.get("value_numeric"))
+    if num_a is None or num_b is None:
+        return None
+
     unit_a = normalize_unit_name(str(ev_a.get("unit") or ""))
     unit_b = normalize_unit_name(str(ev_b.get("unit") or ""))
 
+    # One side has a unit and the other has none -> unit mismatch only across separate docs, never value conflict
+    if bool(unit_a) != bool(unit_b):
+        return None if same_document else "UNIT_MISMATCH"
+
+    # Both sides lack units -> never compare unitless narrative PDF paragraphs (often page/section numbers)
+    if not unit_a and not unit_b:
+        m_a = str(ev_a.get("extraction_method") or "").lower()
+        m_b = str(ev_b.get("extraction_method") or "").lower()
+        if same_document and not (m_a in _STRUCTURED_METHODS and m_b in _STRUCTURED_METHODS):
+            return None
+        if not same_document and m_a not in _STRUCTURED_METHODS and m_b not in _STRUCTURED_METHODS:
+            return None
+
     if unit_a and unit_b and unit_a != unit_b:
         # Check if convertible to compare values, else pure unit mismatch
-        if num_a is not None and num_b is not None:
-            try:
-                converted_b = convert_decimal(num_b, unit_b, unit_a)
-                if num_a != 0 and abs(num_a - converted_b) / abs(num_a) <= Decimal("0.01"):
-                    return "UNIT_MISMATCH"
-                return "VALUE_CONFLICT"
-            except CalculationError:
+        try:
+            converted_b = convert_decimal(num_b, unit_b, unit_a)
+            denom = max(abs(num_a), Decimal("1"))
+            if abs(num_a - converted_b) / denom <= Decimal("0.01"):
                 return "UNIT_MISMATCH"
-        return "UNIT_MISMATCH"
-
-    if num_a is not None and num_b is not None:
-        denom = max(abs(num_a), Decimal("1"))
-        if abs(num_a - num_b) / denom > Decimal("0.01"):
             return "VALUE_CONFLICT"
+        except CalculationError:
+            return None if same_document else "UNIT_MISMATCH"
+
+    # Same-document narrative PDF percentages on different pages (e.g. 22.2% vs 85%) are usually distinct sub-metrics
+    if same_document and unit_a == "%" and (
+        str(ev_a.get("extraction_method") or "") == "pypdf_digital"
+        or str(ev_b.get("extraction_method") or "") == "pypdf_digital"
+    ):
+        return None
+
+    denom = max(abs(num_a), Decimal("1"))
+    if abs(num_a - num_b) / denom > Decimal("0.01"):
+        return "VALUE_CONFLICT"
 
     return None
 

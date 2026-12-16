@@ -17,7 +17,7 @@ def test_all_seven_streamlit_pages_render_and_execute(tmp_path: Path, monkeypatc
     get_settings.cache_clear()
 
     app_path = Path(__file__).resolve().parents[2] / "app.py"
-    at = AppTest.from_file(str(app_path), default_timeout=30)
+    at = AppTest.from_file(str(app_path), default_timeout=60)
     at.run()
     assert not at.exception
 

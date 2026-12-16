@@ -111,7 +111,7 @@ def render_page(settings: Settings, db: DatabaseManager, repo: EcoTraceRepositor
             company = c1.text_input("Company Filter (optional)", value=active_company or "")
             rep_year = c2.text_input("Reporting Year (optional)", value=active_period or "")
             qnr_choice = c3.selectbox("Questionnaire", list(qnr_map.keys()))
-            max_q = c4.number_input("Max Questions in RAG (0 = All)", min_value=0, max_value=500, value=25, step=25)
+            max_q = c4.number_input("Max Questions in RAG (0 = All)", min_value=0, max_value=500, value=0, step=25)
 
             enable_sem = st.checkbox("Enable FastEmbed Semantic Search", value=True)
             fault_agent = None
